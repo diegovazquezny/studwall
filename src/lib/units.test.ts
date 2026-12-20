@@ -41,9 +41,26 @@ describe('parseLength', () => {
     expect(parseLength(text)).toBeNull();
   });
 
+  it.each([
+    ['8', 96],
+    ['8.5', 102],
+    ['8 1/2', 102],
+    ['30"', 30],
+    [`8' 2`, 98],
+  ])('in a field set to feet, %s -> %s', (text, inches) => {
+    expect(parseLength(text, 'ft')).toBeCloseTo(inches, 6);
+  });
+
+  it('shows whole lengths in inches when asked', () => {
+    expect(formatLength(97.125, 'in')).toBe('97 1/8"');
+    expect(formatLength(144, 'in')).toBe('144"');
+  });
+
   it('reads back everything it writes', () => {
     for (let s = 0; s < 4000; s += 7) {
-      expect(parseLength(formatLength(s / 16))).toBeCloseTo(s / 16, 6);
+      for (const unit of ['in', 'ft'] as const) {
+        expect(parseLength(formatLength(s / 16, unit), unit)).toBeCloseTo(s / 16, 6);
+      }
     }
   });
 });

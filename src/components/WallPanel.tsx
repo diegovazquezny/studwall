@@ -77,12 +77,16 @@ export function WallPanel(props: Props) {
           />
         </label>
         <LengthField
+          unitKey="wall-width"
+          defaultUnit="ft"
           label="Width"
           value={wall.width}
           {...LIMITS.width}
           onChange={(w) => onResize(w, wall.height)}
         />
         <LengthField
+          unitKey="wall-height"
+          defaultUnit="ft"
           label="Height"
           value={wall.height}
           {...LIMITS.height}

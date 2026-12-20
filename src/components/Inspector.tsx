@@ -90,6 +90,7 @@ function ItemFields(props: {
 
   const width = (
     <LengthField
+      unitKey={spec.lumber ? 'part-length' : 'part-width'}
       label={spec.lumber ? 'Length' : 'Width'}
       value={item.w}
       min={0.25}
@@ -100,6 +101,7 @@ function ItemFields(props: {
   );
   const height = (
     <LengthField
+      unitKey={spec.lumber ? 'part-length' : 'part-height'}
       label={spec.lumber ? 'Length' : item.kind === 'shelf' ? 'Thickness' : 'Height'}
       value={item.h}
       min={0.25}
@@ -115,6 +117,7 @@ function ItemFields(props: {
         {spec.resize !== 'y' && width}
         {spec.resize !== 'x' && height}
         <LengthField
+          unitKey="part-left"
           label="From left end"
           value={item.x}
           max={wall.width - item.w}
@@ -122,6 +125,7 @@ function ItemFields(props: {
           onChange={(x) => onChange({ x })}
         />
         <LengthField
+          unitKey="part-center"
           label="Center from left"
           value={item.x + item.w / 2}
           min={item.w / 2}
@@ -130,6 +134,7 @@ function ItemFields(props: {
           onChange={(c) => onChange({ x: c - item.w / 2 })}
         />
         <LengthField
+          unitKey="part-floor"
           label="From floor"
           value={item.y}
           max={wall.height - item.h}

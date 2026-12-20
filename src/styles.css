@@ -480,6 +480,48 @@ h3 {
   font-weight: 400;
 }
 
+.field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.field-head label {
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.unit {
+  flex: none;
+  display: flex;
+  padding: 4px 0;
+  border-radius: 6px;
+}
+
+.unit span {
+  width: 26px;
+  padding: 2px 0;
+  background: var(--tint);
+  color: var(--ink-soft);
+  font-size: 0.87rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.unit span:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.unit span:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.unit [data-on] {
+  background: var(--chalk);
+  color: var(--paper);
+}
+
 .stepper {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr) 36px;
@@ -889,6 +931,14 @@ td {
 }
 
 @media (pointer: coarse) {
+  .unit {
+    padding: 8px 0;
+  }
+
+  .unit span {
+    padding: 4px 0;
+  }
+
   .button,
   .field input,
   .field select {

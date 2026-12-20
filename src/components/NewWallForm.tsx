@@ -43,13 +43,16 @@ export function NewWallForm({ nameLabel, defaultName, action, onCreate }: Props)
           </select>
         </label>
         <LengthField
+          unitKey="wall-width"
+          defaultUnit="ft"
           label="Wall width"
           value={width}
           {...LIMITS.width}
-          step={12}
           onChange={setWidth}
         />
         <LengthField
+          unitKey="wall-height"
+          defaultUnit="ft"
           label="Wall height"
           value={height}
           {...LIMITS.height}

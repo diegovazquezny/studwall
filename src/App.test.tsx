@@ -33,6 +33,31 @@ describe('App', () => {
     expect(items().at(-1)?.w).toBe(36);
   });
 
+  it('switches one field between inches and feet and remembers it', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Shelf' }));
+    const box = (name: string) =>
+      screen.getByRole<HTMLInputElement>('textbox', { name }).value;
+    expect(box('Width')).toBe('36"');
+    await user.click(screen.getByRole('button', { name: 'Show width in feet' }));
+    expect(box('Width')).toBe("3'");
+    expect(box('From floor')).not.toContain("'");
+    expect(items().at(-1)?.w).toBe(36);
+
+    const width = screen.getByRole('textbox', { name: 'Width' });
+    await user.clear(width);
+    await user.type(width, '4{Enter}');
+    expect(items().at(-1)?.w).toBe(48);
+    await user.click(screen.getByRole('button', { name: 'Increase width' }));
+    expect(items().at(-1)?.w).toBe(60);
+
+    unmount();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Shelf' }));
+    expect(box('Width')).toBe("3'");
+  });
+
   it('ignores a size it cannot read', async () => {
     const user = userEvent.setup();
     render(<App />);

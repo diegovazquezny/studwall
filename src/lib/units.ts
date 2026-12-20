@@ -1,5 +1,8 @@
 /** Every length in the app is stored in inches. This module converts to and from text. */
 
+/** How a field shows its length, and what a plain number typed into it means. */
+export type Unit = 'in' | 'ft';
+
 const SIXTEENTHS = 16;
 
 export function roundTo(value: number, step: number): number {
@@ -24,10 +27,11 @@ function formatInches(sixteenths: number): string {
   return whole === 0 ? fraction : `${whole} ${fraction}`;
 }
 
-/** 97.125 -> 8' 1 1/8" */
-export function formatLength(inches: number): string {
+/** 97.125 -> 8' 1 1/8", or 97 1/8" in inches */
+export function formatLength(inches: number, unit: Unit = 'ft'): string {
   const total = Math.round(Math.abs(inches) * SIXTEENTHS);
   const sign = inches < 0 && total > 0 ? '-' : '';
+  if (unit === 'in') return `${sign}${formatInches(total)}"`;
   const feet = Math.floor(total / (12 * SIXTEENTHS));
   const rest = total - feet * 12 * SIXTEENTHS;
   if (feet === 0) return `${sign}${formatInches(rest)}"`;
@@ -48,9 +52,9 @@ function readNumber(groups: (string | undefined)[]): number | null {
 
 /**
  * Reads what people actually type: 8' 1 1/8", 8ft 2in, 97.125, 5 1/2, 7'6.
- * A bare number means inches. Returns null if it isn't a length.
+ * A number with no foot or inch mark is in `unit`. Returns null if it isn't a length.
  */
-export function parseLength(text: string): number | null {
+export function parseLength(text: string, unit: Unit = 'in'): number | null {
   const clean = text
     .trim()
     .toLowerCase()
@@ -66,7 +70,9 @@ export function parseLength(text: string): number | null {
   const feet = readNumber(match.slice(1, 7));
   const inches = readNumber(match.slice(7, 13));
   if (feet === null && inches === null) return null;
-  const total = (feet ?? 0) * 12 + (inches ?? 0);
+  const bare = !/['"]/.test(clean);
+  const total =
+    bare && unit === 'ft' ? (inches ?? 0) * 12 : (feet ?? 0) * 12 + (inches ?? 0);
   if (!Number.isFinite(total)) return null;
   return negative ? -total : total;
 }

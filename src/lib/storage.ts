@@ -1,5 +1,6 @@
 import { readProject } from './project';
 import type { Project } from './types';
+import type { Unit } from './units';
 
 /** Each project has its own key, so two open tabs don't overwrite each other's work. */
 const PREFIX = 'studwall:project:';
@@ -64,5 +65,34 @@ export function deleteProject(id: string): void {
     store()?.removeItem(PREFIX + id);
   } catch {
     // Nothing was stored, so there is nothing to remove.
+  }
+}
+
+const UNITS = 'studwall:units';
+/** Keeps choices working for the visit when the browser won't store them. */
+const chosen: Record<string, Unit> = {};
+
+function savedUnits(): Record<string, unknown> {
+  try {
+    const saved: unknown = JSON.parse(store()?.getItem(UNITS) ?? '{}');
+    return typeof saved === 'object' && saved !== null
+      ? (saved as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function loadUnit(field: string, fallback: Unit): Unit {
+  const unit = savedUnits()[field] ?? chosen[field];
+  return unit === 'in' || unit === 'ft' ? unit : fallback;
+}
+
+export function saveUnit(field: string, unit: Unit): void {
+  chosen[field] = unit;
+  try {
+    store()?.setItem(UNITS, JSON.stringify({ ...savedUnits(), [field]: unit }));
+  } catch {
+    // `chosen` still remembers it until the page closes.
   }
 }
