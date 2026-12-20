@@ -19,7 +19,7 @@ interface Props {
   settings: Settings;
   onSettings: (s: Settings) => void;
   onWall: (patch: Partial<Wall>) => void;
-  onResize: (width: number, height: number) => void;
+  onResize: (size: { width?: number; height?: number }, merge?: boolean) => void;
   onFrame: () => void;
   onClear: () => void;
   onDelete: () => void;
@@ -82,7 +82,7 @@ export function WallPanel(props: Props) {
           label="Width"
           value={wall.width}
           {...LIMITS.width}
-          onChange={(w) => onResize(w, wall.height)}
+          onChange={(width, merge) => onResize({ width }, merge)}
         />
         <LengthField
           unitKey="wall-height"
@@ -90,7 +90,7 @@ export function WallPanel(props: Props) {
           label="Height"
           value={wall.height}
           {...LIMITS.height}
-          onChange={(h) => onResize(wall.width, h)}
+          onChange={(height, merge) => onResize({ height }, merge)}
         />
         <label className="field">
           Stud spacing

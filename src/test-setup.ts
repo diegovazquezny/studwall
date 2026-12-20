@@ -8,6 +8,9 @@ class ResizeObserverStub {
 }
 window.ResizeObserver = ResizeObserverStub;
 
+// Made-up pointer events have no active pointer for jsdom to capture.
+Element.prototype.setPointerCapture = () => {};
+
 // jsdom doesn't implement modal dialogs.
 HTMLDialogElement.prototype.showModal = function showModal() {
   this.open = true;

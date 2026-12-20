@@ -28,7 +28,7 @@ import {
   unframeOpening,
 } from './lib/framing';
 import { bounds, keepInside } from './lib/geometry';
-import { push, redo, startHistory, undo, type History } from './lib/history';
+import { edit, redo, startHistory, undo, type History } from './lib/history';
 import { PARTS, uid } from './lib/parts';
 import {
   addPart,
@@ -66,7 +66,7 @@ export function App() {
   const [settings, setSettings] = useState<Settings>({
     hidden: [],
     dimensions: true,
-    grid: 0.25,
+    grid: 1 / 16,
     snapToParts: true,
   });
   const [size, setSize] = useState({ width: 800, height: 600 });
@@ -101,8 +101,17 @@ export function App() {
     return () => clearTimeout(timer);
   }, [message]);
 
-  function editProject(change: (p: Project) => Project) {
-    setHistory((h) => push(h, { ...change(h.present), updatedAt: Date.now() }));
+  function editProject(change: (p: Project) => Project, merge = false) {
+    setHistory((h) => edit(h, (p) => ({ ...change(p), updatedAt: Date.now() }), merge));
+  }
+
+  /** Edits the open wall from its latest state; see `edit` for what merging does. */
+  function changeWall(change: (w: Wall) => Wall, merge = false) {
+    const { id } = wall;
+    editProject(
+      (p) => ({ ...p, walls: p.walls.map((w) => (w.id === id ? change(w) : w)) }),
+      merge,
+    );
   }
 
   function editWall(next: Wall) {
@@ -126,12 +135,14 @@ export function App() {
 
   /* ---------- Parts ---------- */
 
-  const patchItem = (id: string, patch: Partial<Item>) =>
-    editWall(
-      applyEdit(
-        wall,
-        wall.items.map((i) => (i.id === id ? keepInside({ ...i, ...patch }, wall) : i)),
-      ),
+  const patchItem = (id: string, patch: Partial<Item>, merge?: boolean) =>
+    changeWall(
+      (w) =>
+        applyEdit(
+          w,
+          w.items.map((i) => (i.id === id ? keepInside({ ...i, ...patch }, w) : i)),
+        ),
+      merge,
     );
 
   function remove() {
@@ -302,7 +313,12 @@ export function App() {
       settings={settings}
       onSettings={setSettings}
       onWall={(patch) => editWall({ ...wall, ...patch })}
-      onResize={(w, h) => editWall(resizeWall(wall, w, h))}
+      onResize={(size, merge) =>
+        changeWall(
+          (w) => resizeWall(w, size.width ?? w.width, size.height ?? w.height),
+          merge,
+        )
+      }
       onFrame={() => editWall(frameWall(wall))}
       onClear={() => {
         editWall({ ...wall, items: [] });
@@ -418,7 +434,7 @@ export function App() {
           onView={setOwnView}
           size={size}
           onSize={setSize}
-          snap={snap}
+          snap={{ ...snap, tolerance: Math.min(snap.tolerance, 1.5, 5 / view.scale) }}
           dimensions={settings.dimensions}
           selectMany={selectMany}
           ghost={ghost}

@@ -7,6 +7,7 @@ Draw walls to scale in feet and inches. Drag studs, plates, windows, doors, dryw
 - **Add a part:** drag it onto the wall, or tap it to drop it in the middle of the view.
 - **Move or resize:** drag the part or its handles. On a touch screen, tap a part first, then drag it. Dragging anywhere else pans.
 - **Reach a part underneath:** tap the same spot again.
+- **Nudge by 1/16":** drag parts, use the arrow keys or the + and - buttons, or drag left and right on any number. Change the step under **Wall > Snapping**.
 - **Type exact sizes:** fields accept `8' 1 1/8"`, `8ft 2in`, `5 1/2` or `97.125`. Every length field has its own **in / ft** switch, which sets how it's shown, what a plain number means, and whether the + and - buttons move by a small step or a foot.
 - **Windows and doors:** adding one to a framed wall adds king studs, jack studs, a header, a sill and cripples. Move it and the framing follows.
 - **Cut list and Save image** are in the top bar.

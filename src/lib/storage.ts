@@ -84,15 +84,16 @@ function savedUnits(): Record<string, unknown> {
 }
 
 export function loadUnit(field: string, fallback: Unit): Unit {
-  const unit = savedUnits()[field] ?? chosen[field];
+  const unit = chosen[field] ?? savedUnits()[field];
   return unit === 'in' || unit === 'ft' ? unit : fallback;
 }
 
 export function saveUnit(field: string, unit: Unit): void {
-  chosen[field] = unit;
   try {
-    store()?.setItem(UNITS, JSON.stringify({ ...savedUnits(), [field]: unit }));
+    const s = store();
+    if (s) s.setItem(UNITS, JSON.stringify({ ...savedUnits(), [field]: unit }));
+    else chosen[field] = unit;
   } catch {
-    // `chosen` still remembers it until the page closes.
+    chosen[field] = unit;
   }
 }

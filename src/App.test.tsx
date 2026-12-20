@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
@@ -56,6 +56,22 @@ describe('App', () => {
     render(<App />);
     await user.click(screen.getByRole('button', { name: 'Shelf' }));
     expect(box('Width')).toBe("3'");
+  });
+
+  it('adjusts a number by 1/16" with the buttons and by dragging, in one undo', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Shelf' }));
+    await user.click(screen.getByRole('button', { name: 'Increase width' }));
+    expect(items().at(-1)?.w).toBe(36.0625);
+
+    const width = screen.getByRole('textbox', { name: 'Width' });
+    fireEvent.pointerDown(width, { button: 0, clientX: 100 });
+    for (const clientX of [94, 80, 70, 88]) fireEvent.pointerMove(width, { clientX });
+    fireEvent.pointerUp(width);
+    expect(items().at(-1)?.w).toBe(36.0625 - 4 / 16);
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(items().at(-1)?.w).toBe(36.0625);
   });
 
   it('ignores a size it cannot read', async () => {

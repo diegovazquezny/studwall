@@ -17,7 +17,7 @@ interface Props {
   wall: Wall;
   items: Item[];
   step: number;
-  onChange: (id: string, patch: Partial<Item>) => void;
+  onChange: (id: string, patch: Partial<Item>, merge?: boolean) => void;
   onFrame: (id: string, framed: boolean) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -63,7 +63,7 @@ export function Inspector(props: Props) {
           wall={wall}
           step={step}
           onFrame={onFrame}
-          onChange={(patch) => onChange(item.id, patch)}
+          onChange={(patch, merge) => onChange(item.id, patch, merge)}
         />
       )}
     </section>
@@ -74,7 +74,7 @@ function ItemFields(props: {
   item: Item;
   wall: Wall;
   step: number;
-  onChange: (patch: Partial<Item>) => void;
+  onChange: (patch: Partial<Item>, merge?: boolean) => void;
   onFrame: (id: string, framed: boolean) => void;
 }) {
   const { item, wall, step, onChange, onFrame } = props;
@@ -96,7 +96,7 @@ function ItemFields(props: {
       min={0.25}
       max={wall.width}
       step={step}
-      onChange={(w) => onChange({ w })}
+      onChange={(w, merge) => onChange({ w }, merge)}
     />
   );
   const height = (
@@ -107,7 +107,7 @@ function ItemFields(props: {
       min={0.25}
       max={wall.height}
       step={step}
-      onChange={(h) => onChange({ h })}
+      onChange={(h, merge) => onChange({ h }, merge)}
     />
   );
 
@@ -122,7 +122,7 @@ function ItemFields(props: {
           value={item.x}
           max={wall.width - item.w}
           step={step}
-          onChange={(x) => onChange({ x })}
+          onChange={(x, merge) => onChange({ x }, merge)}
         />
         <LengthField
           unitKey="part-center"
@@ -131,7 +131,7 @@ function ItemFields(props: {
           min={item.w / 2}
           max={wall.width - item.w / 2}
           step={step}
-          onChange={(c) => onChange({ x: c - item.w / 2 })}
+          onChange={(c, merge) => onChange({ x: c - item.w / 2 }, merge)}
         />
         <LengthField
           unitKey="part-floor"
@@ -139,7 +139,7 @@ function ItemFields(props: {
           value={item.y}
           max={wall.height - item.h}
           step={step}
-          onChange={(y) => onChange({ y })}
+          onChange={(y, merge) => onChange({ y }, merge)}
         />
         {spec.lumber && (
           <>

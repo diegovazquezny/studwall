@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildCutList, cutListText } from './cutlist';
-import { push, redo, startHistory, undo } from './history';
+import { edit, push, redo, startHistory, undo } from './history';
 import { createStarterProject, createWall, readProject } from './project';
 import { deleteProject, listProjects, loadCurrentProject, saveProject } from './storage';
 
@@ -72,6 +72,15 @@ describe('cut list', () => {
 });
 
 describe('history', () => {
+  it('merges a drag into one undo step, always working from where it began', () => {
+    const minus = (by: number) => (n: number) => n - by;
+    let h = edit(startHistory(10), minus(1));
+    h = edit(h, minus(6), true);
+    h = edit(h, minus(2), true);
+    expect(h.present).toBe(8);
+    expect(undo(h).present).toBe(10);
+  });
+
   it('undoes, redoes and forgets the future after a new edit', () => {
     let h = push(push(startHistory(1), 2), 3);
     h = undo(undo(h));

@@ -549,6 +549,14 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 
+.stepper input:not(:focus) {
+  cursor: ew-resize;
+  /* Sideways drags adjust the number; up and down still scrolls the panel. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .stepper input[aria-invalid='true'],
 .field-error {
   color: var(--mark);
