@@ -1,0 +1,67 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { App } from './App';
+import { listProjects, loadCurrentProject } from './lib/storage';
+
+const items = () => loadCurrentProject()?.walls[0]?.items ?? [];
+
+describe('App', () => {
+  it('saves a tapped part to local storage and restores it on the next visit', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<App />);
+    const before = items().length;
+    await user.click(screen.getByRole('button', { name: 'Cabinet' }));
+    expect(items()).toHaveLength(before + 1);
+    expect(screen.getByRole('heading', { name: 'Cabinet' })).toBeTruthy();
+
+    unmount();
+    render(<App />);
+    expect(items()).toHaveLength(before + 1);
+    expect(listProjects()).toHaveLength(1);
+  });
+
+  it('edits a size typed in feet and inches, then undoes it', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Shelf' }));
+    const width = screen.getByRole('textbox', { name: 'Width' });
+    await user.clear(width);
+    await user.type(width, `4' 2 1/2"{Enter}`);
+    expect(items().at(-1)?.w).toBe(50.5);
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(items().at(-1)?.w).toBe(36);
+  });
+
+  it('ignores a size it cannot read', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Shelf' }));
+    const width = screen.getByRole('textbox', { name: 'Width' });
+    await user.clear(width);
+    await user.type(width, 'wide');
+    expect(screen.getByText(/Try a length like/)).toBeTruthy();
+    await user.tab();
+    expect(items().at(-1)?.w).toBe(36);
+  });
+
+  it('creates a project with a wall of the requested size', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: 'My first wall' }));
+    await user.click(screen.getByRole('button', { name: 'New project' }));
+    const dialog = within(screen.getByRole('dialog'));
+    const name = dialog.getByRole('textbox', { name: 'Project name' });
+    await user.clear(name);
+    await user.type(name, 'Garage');
+    const width = dialog.getByRole('textbox', { name: 'Wall width' });
+    await user.clear(width);
+    await user.type(width, "20'{Enter}");
+    await user.click(dialog.getByRole('button', { name: 'Create project' }));
+    expect(loadCurrentProject()).toMatchObject({
+      name: 'Garage',
+      walls: [{ width: 240 }],
+    });
+    expect(listProjects()).toHaveLength(2);
+  });
+});

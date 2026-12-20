@@ -1,0 +1,901 @@
+:root {
+  --ink: #17263a;
+  --ink-soft: #4f5f74;
+  --line: #c6d0da;
+  --slab: #dbe3ea;
+  --paper: #ffffff;
+  --tint: #eef2f6;
+  --chalk: #1449a8;
+  --chalk-tint: #e1eafa;
+  --mark: #b81419;
+  --condensed: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
+  color-scheme: light;
+  font-family: Barlow, system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--paper);
+  overscroll-behavior: none;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: 0;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--chalk);
+  outline-offset: 2px;
+}
+
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h2 {
+  font: 600 1.3rem/1.2 var(--condensed);
+}
+
+h3 {
+  font: 600 1.07rem/1.2 var(--condensed);
+}
+
+/* ---------- Layout ---------- */
+
+.app {
+  display: grid;
+  height: 100dvh;
+  grid-template:
+    'top top top' auto
+    'walls walls walls' auto
+    'parts stage details' minmax(0, 1fr)
+    / 216px minmax(0, 1fr) 296px;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+.topbar {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  min-width: 0;
+}
+
+.project-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  margin-left: -8px;
+  border-radius: 6px;
+  font: 600 1.3rem/1.2 var(--condensed);
+}
+
+.project-button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-button svg {
+  flex: none;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.walls {
+  grid-area: walls;
+  display: flex;
+  gap: 2px;
+  padding: 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.walls button {
+  flex: none;
+  min-height: 40px;
+  padding: 0 12px;
+  border-bottom: 3px solid transparent;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.walls span {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.walls [aria-current] {
+  border-color: var(--chalk);
+}
+
+.walls .add-wall {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--chalk);
+}
+
+.side-parts {
+  grid-area: parts;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  padding: 12px 8px 24px;
+}
+
+.side-details {
+  grid-area: details;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  padding: 12px 16px 24px;
+}
+
+.stage {
+  grid-area: stage;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--slab);
+}
+
+.dock-tabs,
+.part-filter {
+  display: none;
+}
+
+/* ---------- Canvas ---------- */
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+.canvas[data-many] {
+  cursor: crosshair;
+}
+
+.canvas:focus-visible {
+  outline-offset: -2px;
+}
+
+.canvas svg {
+  display: block;
+}
+
+.canvas text {
+  pointer-events: none;
+}
+
+.guide {
+  stroke: var(--mark);
+  stroke-width: 1;
+}
+
+.selected {
+  fill: none;
+  stroke: var(--chalk);
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.position,
+.rulers {
+  pointer-events: none;
+}
+
+.handle rect {
+  fill: var(--paper);
+  stroke: var(--chalk);
+  stroke-width: 2;
+}
+
+.handle-x {
+  cursor: ew-resize;
+}
+
+.handle-y {
+  cursor: ns-resize;
+}
+
+.marquee {
+  fill: var(--chalk);
+  fill-opacity: 0.12;
+  stroke: var(--chalk);
+}
+
+.view-tools {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.view-tools button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 7px;
+}
+
+.view-tools [aria-pressed='true'] {
+  background: var(--chalk);
+  color: var(--paper);
+}
+
+.empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 48px 48px 72px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.empty p {
+  max-width: 32ch;
+}
+
+.empty button {
+  pointer-events: auto;
+}
+
+.toast {
+  position: absolute;
+  left: 50%;
+  top: 44px;
+  width: max-content;
+  max-width: calc(100% - 64px);
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--paper);
+  pointer-events: none;
+}
+
+.toast.error {
+  background: var(--mark);
+}
+
+.drag-chip {
+  position: fixed;
+  z-index: 10;
+  left: 0;
+  top: 0;
+  margin: -16px 0 0 -24px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--chalk);
+  color: var(--paper);
+  font-weight: 500;
+  pointer-events: none;
+}
+
+/* ---------- Parts ---------- */
+
+.part-groups {
+  display: grid;
+  gap: 20px;
+}
+
+.part-groups h3 {
+  padding: 0 8px 4px;
+}
+
+.part-groups ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.part {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 4px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  cursor: grab;
+  /* Sideways drags place a part; up and down still scrolls the list. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.part:active {
+  cursor: grabbing;
+}
+
+@media (hover: hover) {
+  .part:hover,
+  .icon:not(:disabled):hover,
+  .project-button:hover,
+  .view-tools button:not([aria-pressed='true']):hover {
+    background: var(--tint);
+  }
+}
+
+/* ---------- Forms ---------- */
+
+.panel,
+.modal,
+.modal form {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.panel h3 {
+  margin-top: 8px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+}
+
+.panel-head h2 {
+  flex: 1;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 6px;
+}
+
+.icon.danger {
+  color: var(--mark);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  font-weight: 500;
+}
+
+.button.primary {
+  background: var(--chalk);
+  border-color: var(--chalk);
+  color: var(--paper);
+}
+
+.button.danger {
+  background: var(--mark);
+  border-color: var(--mark);
+  color: var(--paper);
+}
+
+.button.wide {
+  width: 100%;
+}
+
+.link {
+  padding: 0;
+  color: var(--chalk);
+  font-weight: 500;
+  text-decoration: underline;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fields {
+  display: grid;
+  gap: 12px;
+}
+
+.field {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  font-weight: 400;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.stepper:focus-within {
+  border-color: var(--chalk);
+}
+
+.stepper button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.stepper input {
+  height: 38px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.stepper input[aria-invalid='true'],
+.field-error {
+  color: var(--mark);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--chalk);
+}
+
+.hint,
+.muted {
+  color: var(--ink-soft);
+}
+
+.hint {
+  font-size: 0.93rem;
+}
+
+.notice {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #fff3c2;
+}
+
+.segmented,
+.dock-tabs,
+.part-filter {
+  background: var(--tint);
+  border-radius: 6px;
+}
+
+.segmented {
+  display: flex;
+  padding: 3px;
+}
+
+.segmented button {
+  flex: 1;
+  min-height: 36px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.segmented [aria-pressed='true'] {
+  background: var(--paper);
+  color: var(--chalk);
+}
+
+/* ---------- Dialogs ---------- */
+
+dialog {
+  width: min(480px, calc(100vw - 24px));
+  max-height: min(720px, calc(100dvh - 24px));
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: inherit;
+}
+
+dialog::backdrop {
+  background: rgb(23 38 58 / 0.55);
+}
+
+.modal {
+  padding: 16px 20px 20px;
+}
+
+.modal .fields {
+  grid-template-columns: 1fr 1fr;
+}
+
+.project-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.project-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.project-list [aria-current] strong,
+.project-list li[aria-current] strong {
+  color: var(--chalk);
+}
+
+.project {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  padding: 10px 0;
+  text-align: left;
+}
+
+.project strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.project span {
+  color: var(--ink-soft);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+caption {
+  text-align: left;
+  font: 600 1.07rem/1.2 var(--condensed);
+  padding-bottom: 4px;
+}
+
+td {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.count {
+  width: 36px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.size {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Tablets ---------- */
+
+@media (max-width: 1080px) {
+  .app {
+    grid-template-columns: 112px minmax(0, 1fr) 264px;
+  }
+
+  .part-groups ul {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Phones: one dock holds the parts, the wall and the selection ---------- */
+
+@media (max-width: 760px), (max-height: 500px) {
+  .app {
+    --dock: 208px;
+    grid-template:
+      'top' auto
+      'walls' auto
+      'stage' minmax(0, 1fr)
+      'tabs' auto
+      'dock' var(--dock)
+      / minmax(0, 1fr);
+  }
+
+  .topbar {
+    padding: 2px 6px 2px 12px;
+  }
+
+  .collapse {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+  }
+
+  .collapse span {
+    display: none;
+  }
+
+  .actions {
+    gap: 0;
+  }
+
+  .icon {
+    width: 44px;
+    height: 44px;
+  }
+
+  .walls {
+    padding: 0 4px;
+  }
+
+  .dock-tabs {
+    grid-area: tabs;
+    display: flex;
+    gap: 4px;
+    padding: 4px 8px;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+
+  .dock-tabs button,
+  .part-filter button {
+    flex: 1;
+    min-height: 36px;
+    border-radius: 5px;
+    font-weight: 500;
+  }
+
+  .dock-tabs [aria-pressed='true'] {
+    background: var(--paper);
+  }
+
+  .side-parts,
+  .side-details {
+    grid-area: dock;
+    border: 0;
+    padding: 0;
+  }
+
+  .side-details {
+    padding: 4px 12px calc(16px + env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+  }
+
+  .app:not([data-selected])[data-tab='parts'] .side-details,
+  .app:not([data-selected])[data-tab='wall'] .side-parts,
+  .app[data-selected] .side-parts {
+    display: none;
+  }
+
+  /* The dock takes over the tab row while something is selected. */
+  .app[data-selected] .dock-tabs {
+    display: none;
+  }
+
+  .app[data-selected] .side-details {
+    grid-row: tabs-start / dock-end;
+    border-top: 1px solid var(--line);
+  }
+
+  .app[data-selected] .stage {
+    grid-row: stage;
+  }
+
+  .app {
+    grid-template-rows: auto auto minmax(0, 1fr) 44px var(--dock);
+  }
+
+  .panel .fields {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .panel-head {
+    position: sticky;
+    top: -4px;
+    z-index: 1;
+    background: var(--paper);
+  }
+
+  .checks {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .check {
+    min-height: 36px;
+  }
+
+  /* iOS zooms the page when a focused field is under 16px. */
+  .field input,
+  .field select {
+    font-size: 16px;
+  }
+
+  .part-filter {
+    display: flex;
+    gap: 4px;
+    padding: 4px 8px;
+    background: none;
+  }
+
+  .part-filter [aria-pressed='true'] {
+    background: var(--chalk-tint);
+    color: var(--chalk);
+  }
+
+  .part-groups section:not([data-active]),
+  .part-groups h3 {
+    display: none;
+  }
+
+  .part-groups ul {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 84px;
+    grid-template-columns: none;
+    grid-template-rows: 1fr;
+    overflow-x: auto;
+    padding: 4px 8px calc(12px + env(safe-area-inset-bottom));
+    scrollbar-width: none;
+  }
+
+  .part-groups section[data-active] ul:has(li:nth-child(6)) {
+    grid-template-rows: 1fr 1fr;
+  }
+
+  .part {
+    padding: 6px 2px;
+    /* Drag up to place a part; sideways scrolls the tray. */
+    touch-action: pan-x;
+  }
+}
+
+/* ---------- Phones held sideways: dock moves to the right ---------- */
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .app {
+    grid-template:
+      'top tabs' auto
+      'walls dock' auto
+      'stage dock' minmax(0, 1fr)
+      / minmax(0, 1fr) 270px;
+  }
+
+  .app[data-selected] .side-details {
+    grid-row: 1 / -1;
+    border-left: 1px solid var(--line);
+    border-top: 0;
+  }
+
+  .dock-tabs {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .side-parts,
+  .side-details {
+    border-left: 1px solid var(--line);
+  }
+
+  .walls button {
+    min-height: 34px;
+  }
+
+  .view-tools {
+    flex-direction: column;
+    right: 8px;
+    bottom: 8px;
+  }
+
+  .part-groups ul {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, 1fr);
+    grid-auto-columns: auto;
+    overflow: visible;
+  }
+
+  .part-groups section[data-active] ul:has(li:nth-child(6)) {
+    grid-template-rows: none;
+  }
+
+  .part {
+    touch-action: pan-y;
+  }
+
+  .panel .fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (pointer: coarse) {
+  .button,
+  .field input,
+  .field select {
+    min-height: 44px;
+  }
+
+  .stepper button {
+    min-height: 44px;
+  }
+}
