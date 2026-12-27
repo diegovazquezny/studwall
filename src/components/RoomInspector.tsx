@@ -10,16 +10,19 @@ import {
 import { COLORS, FURNITURE, isRound, isWallOpening } from '../lib/furniture';
 import {
   alongWall,
+  fits,
   footprint,
   isLevel,
   keepInRoom,
   normalAngle,
   putOnWall,
+  ROOM_LIMITS,
   sideLength,
   sideOf,
   sizeItem,
 } from '../lib/room';
 import type { Room, RoomItem } from '../lib/types';
+import { formatLength } from '../lib/units';
 import { LengthField } from './LengthField';
 
 type Change = (item: RoomItem) => RoomItem;
@@ -117,10 +120,16 @@ function ItemFields(props: {
   const round = isRound(item);
   const box = footprint(item);
   const side = sideOf(item);
-  const longest = Math.max(room.width, room.length);
 
   return (
     <>
+      {!fits(item, room) && (
+        <p className="notice">
+          {opening
+            ? `Too wide for this wall, which is ${formatLength(sideLength(room, side))}.`
+            : "This doesn't fit in the room."}
+        </p>
+      )}
       {spec.presets && (
         <div className="row" role="group" aria-label="Common sizes">
           {spec.presets.map((p) => (
@@ -142,7 +151,7 @@ function ItemFields(props: {
           label={round ? 'Diameter' : 'Width'}
           value={item.w}
           min={opening ? 6 : 1}
-          max={opening ? sideLength(room, side) : longest}
+          max={ROOM_LIMITS.max}
           step={step}
           onChange={(w, merge) => onChange((i) => sizeItem(i, { w }, room), merge)}
         />
@@ -152,7 +161,7 @@ function ItemFields(props: {
             label="Depth"
             value={item.d}
             min={1}
-            max={longest}
+            max={ROOM_LIMITS.max}
             step={step}
             onChange={(d, merge) => onChange((i) => sizeItem(i, { d }, room), merge)}
           />
@@ -162,8 +171,8 @@ function ItemFields(props: {
             unitKey="room-item-along"
             defaultUnit="ft"
             label={isLevel(side) ? 'From left corner' : 'From top corner'}
-            value={alongWall(item) - item.w / 2}
-            max={sideLength(room, side) - item.w}
+            value={Math.max(0, alongWall(item) - item.w / 2)}
+            max={Math.max(0, sideLength(room, side) - item.w)}
             step={step}
             onChange={(at, merge) =>
               onChange((i) => putOnWall(i, room, side, at + i.w / 2), merge)
@@ -179,7 +188,7 @@ function ItemFields(props: {
               max={Math.max(0, room.width - box.w)}
               step={step}
               onChange={(x, merge) =>
-                onChange((i) => ({ ...i, x: x + footprint(i).w / 2 }), merge)
+                onChange((i) => ({ ...i, x: i.x + x - footprint(i).x }), merge)
               }
             />
             <LengthField
@@ -190,7 +199,7 @@ function ItemFields(props: {
               max={Math.max(0, room.length - box.h)}
               step={step}
               onChange={(y, merge) =>
-                onChange((i) => ({ ...i, y: y + footprint(i).h / 2 }), merge)
+                onChange((i) => ({ ...i, y: i.y + y - footprint(i).y }), merge)
               }
             />
           </>

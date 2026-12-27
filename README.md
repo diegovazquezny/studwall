@@ -24,7 +24,7 @@ Lay out rooms from above too: set the room's size, then place doors, windows and
 - **Add furniture:** drag it in, or tap it. Doors, windows and garage doors snap into the nearest wall. Couches, beds and the like turn their back to a wall you drop them beside.
 - **Resize and turn:** drag the side handles, or the round handle in front to turn in 15° steps (hold Alt for 1°). Exact sizes, angles and common sizes are in the panel on the right.
 - **Anything not listed:** use a shape. A circle labelled "Christmas tree" and colored green works fine.
-- **Check the gaps:** selecting something shows the space from it to the nearest furniture or wall on each side. For something at an angle, that's measured from its outermost corners.
+- **Check the gaps:** selecting something shows the space from it to the nearest furniture or wall on each side. It's the narrowest point across that side. Things it overlaps and rugs don't count, and anything at an angle is measured from its outermost corners.
 
 ### Keys
 

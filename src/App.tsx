@@ -115,7 +115,11 @@ export function App() {
   }, [message]);
 
   function editProject(change: (p: Project) => Project, merge = false) {
-    setHistory((h) => edit(h, (p) => ({ ...change(p), updatedAt: Date.now() }), merge));
+    const stamped = (p: Project) => {
+      const next = change(p);
+      return next === p ? p : { ...next, updatedAt: Date.now() };
+    };
+    setHistory((h) => edit(h, stamped, merge));
   }
 
   /** Edits the open wall from its latest state; see `edit` for what merging does. */
@@ -135,10 +139,11 @@ export function App() {
   }
 
   function changeRoom(id: string, change: (r: Room) => Room, merge = false) {
-    editProject(
-      (p) => ({ ...p, rooms: p.rooms.map((r) => (r.id === id ? change(r) : r)) }),
-      merge,
-    );
+    editProject((p) => {
+      const rooms = p.rooms.map((r) => (r.id === id ? change(r) : r));
+      // Nothing moved, so there's nothing to undo.
+      return rooms.every((r, i) => r === p.rooms[i]) ? p : { ...p, rooms };
+    }, merge);
   }
 
   function openProject(next: Project) {

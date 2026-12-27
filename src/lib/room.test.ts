@@ -8,6 +8,7 @@ import {
   dragItems,
   duplicateInRoom,
   findSpot,
+  fits,
   footprint,
   hitRoom,
   newItem,
@@ -52,6 +53,33 @@ describe('footprint', () => {
   });
 });
 
+describe('tilted shapes', () => {
+  it('reach the wall with their real corners', () => {
+    const triangle = make('triangle', { angle: 45 });
+    const { items } = dragItems([triangle], { x: 500, y: 0 }, [], room(), free);
+    // The right-hand point of the drawn triangle, turned 45 degrees.
+    expect(144 - (items[0]?.x ?? 0)).toBeCloseTo(18 * Math.SQRT1_2, 1);
+  });
+
+  it('leave out the empty corner of an L, on whichever side it is', () => {
+    const l = make('l-shape', { angle: 45 });
+    const box = footprint(l);
+    // The empty corner points left at this angle; the outer three are still there.
+    expect(box.x).toBeGreaterThan(72 - 30 * Math.SQRT2 + 1);
+    expect(box.x + box.w).toBeCloseTo(72 + 30 * Math.SQRT2);
+    const mirrored = footprint({ ...l, flip: true });
+    expect(mirrored.x).toBeCloseTo(72 - 30 * Math.SQRT2);
+    expect(mirrored.y + mirrored.h).toBeLessThan(60 + 30 * Math.SQRT2 - 1);
+  });
+
+  it('fill their whole box at right angles', () => {
+    for (const kind of ['triangle', 'l-shape', 'sectional'] as const) {
+      const box = footprint(make(kind, { angle: 90, w: 40, d: 20 }));
+      expect(box).toEqual({ x: 62, y: 40, w: 20, h: 40 });
+    }
+  });
+});
+
 describe('doors and windows', () => {
   it.each([
     ['top', { x: 70, y: 4 }, { angle: 0, y: -WALL_THICKNESS / 2 }],
@@ -68,11 +96,51 @@ describe('doors and windows', () => {
     expect(items[0]).toMatchObject({ angle: 180, x: 128 });
   });
 
-  it('follows its wall when the room changes size, and shrinks to fit', () => {
+  it('follows its wall when the room changes size, and keeps its real width', () => {
     const garage = placeItem('garage-door', { x: 72, y: 120 }, room(), free);
-    expect(garage.w).toBe(144);
-    const longer = resizeRoom(room(garage), { length: 200, width: 100 });
-    expect(only(longer)).toMatchObject({ y: 200 + WALL_THICKNESS / 2, w: 100, x: 50 });
+    expect(garage).toMatchObject({ w: 192, x: 72 });
+    expect(fits(garage, room())).toBe(false);
+    const larger = resizeRoom(room(garage), { length: 200, width: 240 });
+    expect(only(larger)).toMatchObject({ y: 200 + WALL_THICKNESS / 2, w: 192, x: 96 });
+    expect(fits(only(larger), larger)).toBe(true);
+  });
+
+  const pair = () => [
+    placeItem('window', { x: 18, y: 0 }, room(), free),
+    placeItem('window', { x: 66, y: 0 }, room(), free),
+  ];
+
+  it('keeps the spacing of a group nudged into a corner', () => {
+    const windows = pair();
+    const ids = windows.map((i) => i.id);
+    const right = nudgeItems(room(...windows), ids, { x: 500, y: 0 });
+    expect(right.items.map((i) => i.x)).toEqual([78, 126]);
+    const left = nudgeItems(right, ids, { x: -500, y: 0 });
+    expect(left.items.map((i) => i.x)).toEqual([18, 66]);
+    expect(nudgeItems(left, ids, { x: -12, y: 0 })).toBe(left);
+  });
+
+  it('snaps a dragged group of openings to the grid and to other items', () => {
+    const windows = pair();
+    const drag = (x: number, others: RoomItem[], options = free) =>
+      dragItems(windows, { x, y: 3 }, others, room(), options);
+    expect(drag(11.2121, []).items.map((i) => i.x)).toEqual([29, 77]);
+    const desk = make('desk', { x: 110, y: 15 });
+    const { items, guides } = drag(55, [desk], sticky);
+    expect(items.map((i) => i.x)).toEqual([74, 122]);
+    expect(guides).toContainEqual({ axis: 'x', at: 140 });
+  });
+
+  it('copies a group of openings past itself, or across the room if the wall is full', () => {
+    const wide = { ...room(), width: 240 };
+    const windows = pair();
+    const ids = windows.map((i) => i.id);
+    const copied = duplicateInRoom({ ...wide, items: windows }, ids).room.items;
+    expect(copied.map((i) => i.x)).toEqual([18, 66, 108, 156]);
+
+    const full = placeItem('garage-door', { x: 72, y: 0 }, room(), free);
+    const across = duplicateInRoom(room(full), [full.id]).room.items;
+    expect(across.map((i) => i.angle)).toEqual([0, 180]);
   });
 
   it('copies along the wall without overlapping, even from the last corner', () => {
@@ -126,6 +194,23 @@ describe('placing and moving', () => {
     expect(next.items[0]).toMatchObject({ x: 70, y: 40, angle: 90 });
     expect(next.items[1]).toMatchObject({ x: 70, y: 80, angle: 90 });
     expect(next.items[2]).toEqual(door);
+  });
+});
+
+describe('duplicating furniture', () => {
+  it('steps back from a corner instead of hiding the copy under the original', () => {
+    const table = make('side-table', { x: 134, y: 110 });
+    const { room: next } = duplicateInRoom(room(table), [table.id]);
+    expect(next.items[1]).toMatchObject({ x: 128, y: 104 });
+  });
+
+  it('keeps a group arranged the same way beside a wall', () => {
+    const desk = make('desk', { x: 114 });
+    const chair = make('chair', { x: 60 });
+    const { room: next } = duplicateInRoom(room(desk, chair), [desk.id, chair.id]);
+    const [a, b, c, d] = next.items.map((i) => i.x) as [number, number, number, number];
+    expect(c - d).toBe(a - b);
+    expect(c).not.toBe(a);
   });
 });
 
@@ -216,6 +301,13 @@ describe('clearances', () => {
       ['y', 36, 54],
     ]);
   });
+});
+
+it('measures to furniture in front of just one end', () => {
+  const couch = make('couch', { x: 72, y: 18 });
+  const chair = make('chair', { x: 40, y: 56 });
+  const front = clearances(couch, room(couch, chair)).find((g) => g.axis === 'y');
+  expect(front).toMatchObject({ from: 36, to: 46, low: 31, high: 49 });
 });
 
 describe('reading rooms', () => {

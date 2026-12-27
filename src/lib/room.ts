@@ -2,6 +2,7 @@ import { armOf, FURNITURE, isRound, isWallOpening, WALL_THICKNESS } from './furn
 import {
   bounds,
   EPS,
+  isOutside,
   keepInside,
   nearest,
   overlapsX,
@@ -65,14 +66,45 @@ export function toItem(item: RoomItem, p: Point): Point {
   return { x: dx * u.x + dy * u.y, y: dy * u.x - dx * u.y };
 }
 
-/** The upright box around an item, however it's turned. */
+/** Corner points of an item around its own center, before turning. */
+function corners(item: RoomItem): Point[] {
+  const x = item.w / 2;
+  const y = item.d / 2;
+  if (item.kind === 'triangle') {
+    return [
+      { x: 0, y: -y },
+      { x, y },
+      { x: -x, y },
+    ];
+  }
+  const arm = armOf(item);
+  if (arm !== null) {
+    const m = item.flip ? -1 : 1;
+    return [
+      { x: -x * m, y: -y },
+      { x: x * m, y: -y },
+      { x: x * m, y },
+      { x: (x - arm) * m, y },
+      { x: -x * m, y: arm - y },
+    ];
+  }
+  return [
+    { x: -x, y: -y },
+    { x, y: -y },
+    { x, y },
+    { x: -x, y },
+  ];
+}
+
+/** The upright box that just holds an item, however it's turned. */
 export function footprint(item: RoomItem): Rect {
-  const u = axisOf(item.angle);
-  const span = (a: number, b: number) =>
-    isRound(item) || item.kind === 'oval' ? Math.hypot(a, b) : Math.abs(a) + Math.abs(b);
-  const w = span(item.w * u.x, item.d * u.y);
-  const h = span(item.w * u.y, item.d * u.x);
-  return { x: item.x - w / 2, y: item.y - h / 2, w, h };
+  if (isRound(item) || item.kind === 'oval') {
+    const u = axisOf(item.angle);
+    const w = Math.hypot(item.w * u.x, item.d * u.y);
+    const h = Math.hypot(item.w * u.y, item.d * u.x);
+    return { x: item.x - w / 2, y: item.y - h / 2, w, h };
+  }
+  return bounds(corners(item).map((p) => ({ ...toRoom(item, p), w: 0, h: 0 })));
 }
 
 export const roomBounds = (items: RoomItem[]) => bounds(items.map(footprint));
@@ -145,7 +177,7 @@ export function putOnWall(
   along: number,
 ): RoomItem {
   const length = sideLength(room, side);
-  const w = isWallOpening(item) ? Math.min(item.w, length) : item.w;
+  const { w } = item;
   const at = w >= length ? length / 2 : Math.max(w / 2, Math.min(length - w / 2, along));
   const off = isWallOpening(item) ? -WALL_THICKNESS / 2 : item.d / 2;
   const spot = [
@@ -154,7 +186,14 @@ export function putOnWall(
     { x: at, y: room.length - off },
     { x: off, y: at },
   ][side] as Point;
-  return { ...item, ...spot, w, angle: side * 90 };
+  return { ...item, ...spot, angle: side * 90 };
+}
+
+/** False when something is too big for the room, or for the wall it's set in. */
+export function fits(item: RoomItem, room: Room): boolean {
+  return isWallOpening(item)
+    ? item.w <= sideLength(room, sideOf(item)) + EPS
+    : !isOutside(footprint(item), extent(room));
 }
 
 /** Moves an item the least distance needed to be in the room, or back in its wall. */
@@ -239,27 +278,80 @@ function shift(
   options: SnapOptions,
 ): Moved {
   const loose = items.filter((i) => !isWallOpening(i));
+  if (loose.length === 0) return shiftOpenings(items, by, others, room, options);
   const guides: Guide[] = [];
-  let delta = by;
-  if (loose.length > 0) {
-    const box = roomBounds(loose);
-    const sx = snapSpan(box.x + by.x, box.w, targets(others, room, 'x'), options);
-    const sy = snapSpan(box.y + by.y, box.h, targets(others, room, 'y'), options);
-    const to = keepInside(
-      { ...box, x: toTape(sx.start), y: toTape(sy.start) },
-      extent(room),
-    );
-    delta = { x: to.x - box.x, y: to.y - box.y };
-    if (sx.guide !== null) guides.push({ axis: 'x', at: sx.guide });
-    if (sy.guide !== null) guides.push({ axis: 'y', at: sy.guide });
-  }
-  return { items: items.map((i) => slide(i, delta, room)), guides };
+  const box = roomBounds(loose);
+  const sx = snapSpan(box.x + by.x, box.w, targets(others, room, 'x'), options);
+  const sy = snapSpan(box.y + by.y, box.h, targets(others, room, 'y'), options);
+  const to = keepInside(
+    { ...box, x: toTape(sx.start), y: toTape(sy.start) },
+    extent(room),
+  );
+  const delta = { x: to.x - box.x, y: to.y - box.y };
+  if (sx.guide !== null) guides.push({ axis: 'x', at: sx.guide });
+  if (sy.guide !== null) guides.push({ axis: 'y', at: sy.guide });
+  return { items: slideAll(items, delta, room), guides };
 }
 
-/** Openings only slide along the wall they're in. */
-function slide(item: RoomItem, by: Point, room: Room): RoomItem {
-  const moved = { ...item, x: item.x + by.x, y: item.y + by.y };
-  return isWallOpening(item) ? keepInRoom(moved, room) : moved;
+const sameAxis = (item: RoomItem, axis: 'x' | 'y') =>
+  isLevel(sideOf(item)) === (axis === 'x');
+
+/** The stretch of wall that openings on one axis take up between them. */
+function wallSpan(openings: RoomItem[], axis: 'x' | 'y') {
+  const on = openings.filter((i) => sameAxis(i, axis));
+  if (on.length === 0) return null;
+  const start = Math.min(...on.map((i) => alongWall(i) - i.w / 2));
+  return { start, size: Math.max(...on.map((i) => alongWall(i) + i.w / 2)) - start };
+}
+
+/** Cuts a move short so openings reach a corner together, keeping their spacing. */
+function limitOpenings(openings: RoomItem[], by: Point, room: Room): Point {
+  const limit = (axis: 'x' | 'y') => {
+    const span = wallSpan(openings, axis);
+    const length = axis === 'x' ? room.width : room.length;
+    if (!span || span.size > length) return 0;
+    return Math.max(-span.start, Math.min(length - span.size - span.start, by[axis])) + 0;
+  };
+  return { x: limit('x'), y: limit('y') };
+}
+
+/** Moves furniture freely, and openings along the walls they're in. */
+function slideAll(items: RoomItem[], by: Point, room: Room): RoomItem[] {
+  const along = limitOpenings(items.filter(isWallOpening), by, room);
+  return items.map((i) => {
+    if (!isWallOpening(i)) return { ...i, x: i.x + by.x, y: i.y + by.y };
+    const side = sideOf(i);
+    return putOnWall(i, room, side, alongWall(i) + (isLevel(side) ? along.x : along.y));
+  });
+}
+
+/** Drags a group made only of doors and windows, which snaps along the walls. */
+function shiftOpenings(
+  items: RoomItem[],
+  by: Point,
+  others: RoomItem[],
+  room: Room,
+  options: SnapOptions,
+): Moved {
+  const guides: Guide[] = [];
+  const snapped = (axis: 'x' | 'y') => {
+    const span = wallSpan(items, axis);
+    if (!span) return 0;
+    const lines = targets(others, room, axis);
+    const { start, guide } = snapSpan(span.start + by[axis], span.size, lines, options);
+    if (guide !== null) guides.push({ axis, at: guide });
+    return toTape(start) - span.start;
+  };
+  const delta = { x: snapped('x'), y: snapped('y') };
+  return { items: slideAll(items, delta, room), guides };
+}
+
+/** How far furniture can go in a direction before it reaches the walls. */
+function limitLoose(loose: RoomItem[], by: Point, room: Room): Point {
+  if (loose.length === 0) return by;
+  const box = roomBounds(loose);
+  const to = keepInside({ ...box, x: box.x + by.x, y: box.y + by.y }, extent(room));
+  return { x: to.x - box.x, y: to.y - box.y };
 }
 
 /** Drags items by a distance. A lone door or TV can hop from wall to wall. */
@@ -283,16 +375,11 @@ export function dragItems(
 export function nudgeItems(room: Room, ids: string[], by: Point): Room {
   const moving = room.items.filter((i) => ids.includes(i.id));
   const loose = moving.filter((i) => !isWallOpening(i));
-  let delta = by;
-  if (loose.length > 0) {
-    const box = roomBounds(loose);
-    const to = keepInside({ ...box, x: box.x + by.x, y: box.y + by.y }, extent(room));
-    delta = { x: to.x - box.x, y: to.y - box.y };
-  }
-  return {
-    ...room,
-    items: room.items.map((i) => (ids.includes(i.id) ? slide(i, delta, room) : i)),
-  };
+  const moved = slideAll(moving, limitLoose(loose, by, room), room);
+  const same = moved.every((m, n) => m.x === moving[n]?.x && m.y === moving[n]?.y);
+  if (same) return room;
+  const byId = new Map(moved.map((i) => [i.id, i]));
+  return { ...room, items: room.items.map((i) => byId.get(i.id) ?? i) };
 }
 
 /** Turns items together around their shared middle. Openings stay in their walls. */
@@ -466,25 +553,51 @@ export function findSpot(
   return first;
 }
 
+/**
+ * Copies items a little to one side, keeping their arrangement. Goes down and right, or
+ * whichever other way has more room when a wall is in the way.
+ */
 export function duplicateInRoom(
   room: Room,
   ids: string[],
 ): { room: Room; ids: string[] } {
-  let next = room;
-  const copies: string[] = [];
-  for (const source of room.items.filter((i) => ids.includes(i.id))) {
-    const step = isWallOpening(source) ? source.w + 6 : 6;
-    const copy = { ...source, id: uid(), x: source.x + step, y: source.y + step };
-    let placed = keepInRoom(copy, room);
-    if (isWallOpening(source) && alongWall(placed) - alongWall(source) < source.w) {
-      // No room further along the wall, so try the other direction.
-      const back = { ...source, x: source.x - step, y: source.y - step };
-      placed = { ...keepInRoom(back, room), id: copy.id };
-    }
-    next = addItem(next, placed);
-    copies.push(copy.id);
-  }
-  return { room: next, ids: copies };
+  const sources = room.items.filter((i) => ids.includes(i.id));
+  const loose = sources.filter((i) => !isWallOpening(i));
+  const openings = sources.filter(isWallOpening);
+  const farthest = (moves: Point[]) =>
+    moves.reduce((a, b) =>
+      Math.abs(b.x) + Math.abs(b.y) > Math.abs(a.x) + Math.abs(a.y) + EPS ? b : a,
+    );
+
+  const by = farthest(
+    [
+      { x: 6, y: 6 },
+      { x: -6, y: -6 },
+      { x: 6, y: -6 },
+      { x: -6, y: 6 },
+    ].map((p) => limitLoose(loose, p, room)),
+  );
+  // Openings step past their whole group, so copies don't land on the originals.
+  const pastGroup = (axis: 'x' | 'y') => {
+    const step = (wallSpan(openings, axis)?.size ?? 0) + 6;
+    return farthest(
+      [step, -step].map((v) =>
+        limitOpenings(openings, axis === 'x' ? { x: v, y: 0 } : { x: 0, y: v }, room),
+      ),
+    )[axis];
+  };
+  const along = { x: pastGroup('x'), y: pastGroup('y') };
+
+  const copies = sources.map((source) => {
+    const copy = { ...source, id: uid() };
+    if (!isWallOpening(source)) return { ...copy, x: copy.x + by.x, y: copy.y + by.y };
+    const side = sideOf(source);
+    const step = isLevel(side) ? along.x : along.y;
+    // A wall with no space left at all passes its copy to the wall across the room.
+    const to = step === 0 ? (((side + 2) % 4) as Side) : side;
+    return putOnWall(copy, room, to, alongWall(source) + step);
+  });
+  return { room: copies.reduce(addItem, room), ids: copies.map((i) => i.id) };
 }
 
 export function restack(room: Room, ids: string[], to: 'front' | 'back'): Room {
@@ -497,19 +610,19 @@ export function restack(room: Room, ids: string[], to: 'front' | 'back'): Room {
 
 export interface Clearance {
   axis: 'x' | 'y';
-  /** Ends of the gap, and where it's measured on the other axis. */
+  /** Ends of the gap. */
   from: number;
   to: number;
-  at: number;
+  /** The stretch, on the other axis, over which the gap is this wide. */
+  low: number;
+  high: number;
 }
 
 /**
- * Open space on each side of an item, measured from its middle to the next piece of
- * furniture or the wall. Rugs don't count: you can walk on them.
+ * The narrowest open space on each side of an item, across its full width, to the next
+ * piece of furniture or the wall. Things it overlaps don't count, and neither do rugs.
  */
 export function clearances(item: RoomItem, room: Room): Clearance[] {
-  const box = footprint(item);
-  const c = middle(box);
   const opening = isWallOpening(item);
   const others = room.items
     .filter((i) => {
@@ -518,26 +631,34 @@ export function clearances(item: RoomItem, room: Room): Clearance[] {
       return !isWallOpening(i) && FURNITURE[i.kind].level !== 'under';
     })
     .map(footprint);
-  const result: Clearance[] = [];
-  if (!opening || isLevel(sideOf(item))) {
-    const row = others.filter((o) => overlapsY(o, c.y, c.y));
-    const before = row.map(right).filter((v) => v <= box.x + EPS);
-    const after = row.map((o) => o.x).filter((v) => v >= right(box) - EPS);
-    result.push(
-      { axis: 'x', from: Math.max(0, ...before), to: box.x, at: c.y },
-      { axis: 'x', from: right(box), to: Math.min(room.width, ...after), at: c.y },
-    );
-  }
-  if (!opening || !isLevel(sideOf(item))) {
-    const column = others.filter((o) => overlapsX(o, c.x, c.x));
-    const before = column.map(top).filter((v) => v <= box.y + EPS);
-    const after = column.map((o) => o.y).filter((v) => v >= top(box) - EPS);
-    result.push(
-      { axis: 'y', from: Math.max(0, ...before), to: box.y, at: c.x },
-      { axis: 'y', from: top(box), to: Math.min(room.length, ...after), at: c.x },
-    );
-  }
-  return result.filter((gap) => gap.to - gap.from > EPS);
+
+  const measure = (axis: 'x' | 'y'): Clearance[] => {
+    // Start and end of a box along the gap (a, b) and across it (c, d).
+    const ends = (r: Rect) =>
+      axis === 'x'
+        ? { a: r.x, b: right(r), c: r.y, d: top(r) }
+        : { a: r.y, b: top(r), c: r.x, d: right(r) };
+    const own = ends(footprint(item));
+    let before = { at: 0, low: own.c, high: own.d };
+    let after = { ...before, at: axis === 'x' ? room.width : room.length };
+    for (const o of others.map(ends)) {
+      const low = Math.max(o.c, own.c);
+      const high = Math.min(o.d, own.d);
+      if (high - low <= EPS) continue;
+      if (o.b <= own.a + EPS && o.b > before.at) before = { at: o.b, low, high };
+      if (o.a >= own.b - EPS && o.a < after.at) after = { at: o.a, low, high };
+    }
+    return [
+      { axis, from: before.at, to: own.a, low: before.low, high: before.high },
+      { axis, from: own.b, to: after.at, low: after.low, high: after.high },
+    ];
+  };
+
+  const level = isLevel(sideOf(item));
+  return [
+    ...(!opening || level ? measure('x') : []),
+    ...(!opening || !level ? measure('y') : []),
+  ].filter((gap) => gap.to - gap.from > EPS);
 }
 
 /* ---------- Reading untrusted data ---------- */

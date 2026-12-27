@@ -1,7 +1,5 @@
 import { Trash2 } from 'lucide-react';
-import { isWallOpening } from '../lib/furniture';
-import { isOutside } from '../lib/geometry';
-import { extent, footprint, ROOM_LIMITS } from '../lib/room';
+import { fits, ROOM_LIMITS } from '../lib/room';
 import type { Room } from '../lib/types';
 import { formatLength } from '../lib/units';
 import { Check } from './Check';
@@ -27,9 +25,7 @@ interface Props {
 
 export function RoomPanel(props: Props) {
   const { room, settings, onSettings, onRename, onResize } = props;
-  const tooBig = room.items.filter(
-    (i) => !isWallOpening(i) && isOutside(footprint(i), extent(room)),
-  );
+  const tooBig = room.items.filter((i) => !fits(i, room));
   const area = Math.round((room.width * room.length) / 144);
 
   return (

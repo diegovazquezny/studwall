@@ -46,20 +46,24 @@ interface Props {
 
 type WallHandle = 'width' | 'length';
 
+/**
+ * Items are held by id, never as copies: pressing on the canvas also finishes whatever
+ * was being typed in the details panel, and that edit has to survive the drag.
+ */
 type Gesture =
   | { type: 'tap-or-pan'; start: Point; view: View; hits: RoomItem[]; moved: boolean }
   | { type: 'marquee'; start: Point; hits: RoomItem[]; moved: boolean }
   | {
       type: 'move';
       start: Point;
-      items: RoomItem[];
+      ids: string[];
       hits: RoomItem[];
       wasSelected: boolean;
       moved: boolean;
     }
-  | { type: 'resize'; item: RoomItem; handle: RoomHandle; grab: Point }
-  | { type: 'turn'; item: RoomItem }
-  | { type: 'walls'; handle: WallHandle; grab: number }
+  | { type: 'resize'; start: Point; id: string; handle: RoomHandle; moved: boolean }
+  | { type: 'turn'; start: Point; id: string; moved: boolean }
+  | { type: 'walls'; start: Point; handle: WallHandle; moved: boolean }
   | { type: 'pinch'; distance: number; middle: Point; view: View };
 
 interface Draft {
@@ -68,7 +72,9 @@ interface Draft {
 }
 
 const HANDLE_GAP = 14;
-const TURN_GAP = 48;
+/** Handles stay this far from the middle, leaving small things a spot to be moved by. */
+const HANDLE_REACH = 42;
+const TURN_GAP = 34;
 const HANDLE_CLEAR = 30;
 /** Wall handles sit near corners, clear of most doors and of the view buttons. */
 const CORNER_GAP = 26;
@@ -123,23 +129,16 @@ export function RoomCanvas(props: Props) {
     setMarquee(null);
   }
 
-  function startHandle(target: Element, at: Point): Gesture | null {
+  function startHandle(target: Element, start: Point, at: Point): Gesture | null {
     const name = target.closest('[data-handle]')?.getAttribute('data-handle');
     if (!name) return null;
-    if (name === 'width') return { type: 'walls', handle: name, grab: room.width - at.x };
-    if (name === 'length')
-      return { type: 'walls', handle: name, grab: room.length - at.y };
-    if (!single) return null;
-    if (name === 'turn') return { type: 'turn', item: single };
+    if (name === 'width' || name === 'length')
+      return { type: 'walls', start, handle: name, moved: false };
+    // A press on the item itself moves it, even where a handle's touch area reaches in.
+    if (!single || hitRoom([single], at, 0).length > 0) return null;
+    if (name === 'turn') return { type: 'turn', start, id: single.id, moved: false };
     const handle = name as RoomHandle;
-    const out = facing(single, handle);
-    const half = halfOf(single, handle);
-    return {
-      type: 'resize',
-      item: single,
-      handle,
-      grab: { x: single.x + out.x * half - at.x, y: single.y + out.y * half - at.y },
-    };
+    return { type: 'resize', start, id: single.id, handle, moved: false };
   }
 
   function onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
@@ -167,7 +166,7 @@ export function RoomCanvas(props: Props) {
     }
 
     const at = toWorld(view, p);
-    const held = startHandle(e.target as Element, at);
+    const held = startHandle(e.target as Element, p, at);
     if (held) {
       gesture.current = held;
       return;
@@ -187,7 +186,7 @@ export function RoomCanvas(props: Props) {
       gesture.current = {
         type: 'move',
         start: p,
-        items: onSelected ? selected : first ? [first] : [],
+        ids: onSelected ? selection : first ? [first.id] : [],
         hits,
         wasSelected: onSelected,
         moved: false,
@@ -229,10 +228,16 @@ export function RoomCanvas(props: Props) {
       return;
     }
 
-    const at = toWorld(view, p);
+    const dx = p.x - g.start.x;
+    const dy = p.y - g.start.y;
+    if (!g.moved) {
+      if (Math.hypot(dx, dy) < (e.pointerType === 'mouse' ? 4 : 8)) return;
+      g.moved = true;
+    }
+    const by = { x: dx / view.scale, y: dy / view.scale };
     const options = e.altKey ? { ...snap, tolerance: 0 } : snap;
     if (g.type === 'walls') {
-      const to = (g.handle === 'width' ? at.x : at.y) + g.grab;
+      const to = g.handle === 'width' ? room.width + by.x : room.length + by.y;
       const inches = toTape(
         Math.max(ROOM_LIMITS.min, Math.min(ROOM_LIMITS.max, roundTo(to, snap.grid))),
       );
@@ -241,18 +246,25 @@ export function RoomCanvas(props: Props) {
     }
     if (g.type === 'turn') {
       // The handle hangs off the front, a quarter turn on from the item's own x axis.
-      const degrees = (Math.atan2(at.y - g.item.y, at.x - g.item.x) * 180) / Math.PI - 90;
+      const item = room.items.find((i) => i.id === g.id);
+      if (!item) return;
+      const at = toWorld(view, p);
+      const degrees = (Math.atan2(at.y - item.y, at.x - item.x) * 180) / Math.PI - 90;
       const angle = normalAngle(roundTo(degrees, e.altKey ? 1 : TURN_STEP));
-      preview([keepInRoom({ ...g.item, angle }, room)], []);
+      preview([keepInRoom({ ...item, angle }, room)], []);
       return;
     }
     if (g.type === 'resize') {
-      const to = { x: at.x + g.grab.x, y: at.y + g.grab.y };
+      const item = room.items.find((i) => i.id === g.id);
+      if (!item) return;
+      const out = facing(item, g.handle);
+      const half = halfOf(item, g.handle);
+      const to = { x: item.x + out.x * half + by.x, y: item.y + out.y * half + by.y };
       const { items, guides } = resizeItem(
-        g.item,
+        item,
         g.handle,
         to,
-        othersThan([g.item]),
+        othersThan([item]),
         room,
         options,
       );
@@ -260,12 +272,6 @@ export function RoomCanvas(props: Props) {
       return;
     }
 
-    const dx = p.x - g.start.x;
-    const dy = p.y - g.start.y;
-    if (!g.moved) {
-      if (Math.hypot(dx, dy) < (e.pointerType === 'mouse' ? 4 : 8)) return;
-      g.moved = true;
-    }
     if (g.type === 'tap-or-pan') {
       onView({ ...g.view, x: g.view.x + dx, y: g.view.y + dy });
     } else if (g.type === 'marquee') {
@@ -275,15 +281,10 @@ export function RoomCanvas(props: Props) {
         w: Math.abs(dx),
         h: Math.abs(dy),
       });
-    } else if (g.items.length > 0) {
-      const by = { x: dx / view.scale, y: dy / view.scale };
-      const { items, guides } = dragItems(
-        g.items,
-        by,
-        othersThan(g.items),
-        room,
-        options,
-      );
+    } else if (g.type === 'move') {
+      const moving = room.items.filter((i) => g.ids.includes(i.id));
+      if (moving.length === 0) return;
+      const { items, guides } = dragItems(moving, by, othersThan(moving), room, options);
       preview(items, guides);
     }
   }
@@ -486,16 +487,17 @@ function Handle(props: { name: string; at: Point; sideways?: boolean; angle?: nu
 
 function ItemHandles({ item, view }: { item: RoomItem; view: View }) {
   const opening = isWallOpening(item);
-  const spot = (handle: RoomHandle, gap: number) => {
+  const spot = (handle: RoomHandle, extra = 0) => {
     const out = facing(item, handle);
     const c = toPixels(view, item);
-    const reach = halfOf(item, handle) * view.scale + gap;
+    const edge = halfOf(item, handle) * view.scale + HANDLE_GAP;
+    const reach = Math.max(edge, HANDLE_REACH) + extra;
     return { x: c.x + out.x * reach, y: c.y + out.y * reach };
   };
   const handles: RoomHandle[] = opening
     ? ['left', 'right']
     : ['left', 'right', 'back', 'front'];
-  const from = spot('front', HANDLE_GAP);
+  const from = spot('front');
   const turn = spot('front', TURN_GAP);
   return (
     <>
@@ -514,7 +516,7 @@ function ItemHandles({ item, view }: { item: RoomItem; view: View }) {
           <Handle
             key={handle}
             name={handle}
-            at={spot(handle, HANDLE_GAP)}
+            at={spot(handle)}
             sideways={level}
             angle={item.angle + (level === own ? 0 : 90)}
           />
@@ -532,22 +534,23 @@ function Measurements({ item, room, view }: { item: RoomItem; room: Room; view: 
       ? formatLength(item.w)
       : `${formatLength(item.w)} × ${formatLength(item.d)}`;
   const turned = item.angle % 90 === 0 ? '' : `, ${item.angle}°`;
-  const box = footprint(item);
   return (
     <g className="position">
       {clearances(item, room).map((gap) => {
         const origin = gap.axis === 'x' ? view.x : view.y;
         const across = gap.axis === 'x' ? view.y : view.x;
-        // Drawn beside the resize handles when there's room, so they don't hide it.
-        const reach = ((gap.axis === 'x' ? box.h : box.w) / 2) * view.scale;
-        const aside = reach > HANDLE_CLEAR && !isWallOpening(item) ? HANDLE_CLEAR : 0;
+        // Drawn beside the resize handle where the gap allows, so neither hides the other.
+        const low = across + gap.low * view.scale;
+        const high = across + gap.high * view.scale;
+        const beside = (gap.axis === 'x' ? c.y : c.x) - HANDLE_CLEAR;
+        const at = beside >= low && beside <= high ? beside : (low + high) / 2;
         return (
           <Dimension
             key={`${gap.axis}${gap.from}`}
             axis={gap.axis}
             from={origin + gap.from * view.scale}
             to={origin + gap.to * view.scale}
-            at={across + gap.at * view.scale - aside}
+            at={at}
             inches={gap.to - gap.from}
             color={CHALK}
           />
