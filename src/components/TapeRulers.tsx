@@ -1,4 +1,4 @@
-import type { Rect, Wall } from '../lib/types';
+import type { Extent, Rect } from '../lib/types';
 import { RULER, type Size, type View } from '../lib/view';
 
 const TAPE = '#ffcf1a';
@@ -42,31 +42,38 @@ const pick = (steps: number[], scale: number, room: number) =>
   steps.find((s) => s * scale >= room);
 
 interface Props {
-  wall: Wall;
+  /** Red marks are left out when there's no stud spacing. */
+  wall: Extent & { spacing?: number };
   view: View;
   size: Size;
   /** Extent of the selected part, shown as a band on both tapes. */
   highlight: Rect | null;
+  /** Hooks the upright tape on the top corner and measures down, as rooms do. */
+  fromTop?: boolean;
 }
 
 /**
- * Two yellow tape measures hooked on the wall's bottom-left corner. Like a real tape, the
+ * Two yellow tape measures hooked on the wall's bottom-left corner, or a room's top-left. Like a real tape, the
  * stud layout is called out in red.
  */
-export function TapeRulers({ wall, view, size, highlight }: Props) {
+export function TapeRulers({ wall, view, size, highlight, fromTop }: Props) {
   const { scale } = view;
   const width = wall.width * scale;
   const height = wall.height * scale;
-  const floor = view.y + height;
+  /** Where the upright tape starts, and which way it runs on screen. */
+  const start = fromTop ? view.y : view.y + height;
+  const way = fromTop ? 1 : -1;
+  const { spacing } = wall;
 
   const xTicks = ticks(wall.width, scale, -view.x / scale, (size.width - view.x) / scale);
-  const yTicks = ticks(wall.height, scale, (floor - size.height) / scale, floor / scale);
+  const yTicks = fromTop
+    ? ticks(wall.height, scale, -start / scale, (size.height - start) / scale)
+    : ticks(wall.height, scale, (start - size.height) / scale, start / scale);
   const footStep = pick([12, 24, 60, 120, 240], scale, 34) ?? 240;
   const inchStep = pick([1, 2, 3, 6], scale, 17);
-  const layoutVisible = wall.spacing * scale >= 38;
   const studs: number[] = [];
-  if (layoutVisible) {
-    for (let c = wall.spacing; c < wall.width; c += wall.spacing) studs.push(c);
+  if (spacing && spacing * scale >= 38) {
+    for (let c = spacing; c < wall.width; c += spacing) studs.push(c);
   }
 
   const numbers = (length: number, withStuds: boolean) => {
@@ -136,11 +143,11 @@ export function TapeRulers({ wall, view, size, highlight }: Props) {
         <path d={`M-3 0H3V${RULER + 5}H-3z`} fill="#8c98a6" stroke={INK} />
       </g>
 
-      <g transform={`translate(0 ${floor})`}>
-        <rect y={-height} width={RULER} height={height} fill={TAPE} />
+      <g transform={`translate(0 ${start})`}>
+        <rect y={fromTop ? 0 : -height} width={RULER} height={height} fill={TAPE} />
         {highlight && (
           <rect
-            y={-(highlight.y + highlight.h) * scale}
+            y={(fromTop ? highlight.y : -(highlight.y + highlight.h)) * scale}
             height={highlight.h * scale}
             width={RULER}
             fill="#1449a8"
@@ -148,15 +155,15 @@ export function TapeRulers({ wall, view, size, highlight }: Props) {
           />
         )}
         <path
-          d={yTicks.map((t) => `M${RULER} ${-t.at}h${-t.length}`).join('')}
+          d={yTicks.map((t) => `M${RULER} ${way * t.at}h${-t.length}`).join('')}
           stroke={INK}
         />
         {numbers(wall.height, false).map(({ inches, foot }) =>
-          visible(floor - inches * scale, size.height) ? (
+          visible(start + way * inches * scale, size.height) ? (
             <text
               key={inches}
               x={9}
-              y={-inches * scale}
+              y={way * inches * scale}
               fontSize={foot ? 14 : 11}
               fill={INK}
               {...font}

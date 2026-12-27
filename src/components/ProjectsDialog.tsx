@@ -59,7 +59,10 @@ export function ProjectsDialog(props: Props) {
             <button type="button" className="project" onClick={() => props.onOpen(p)}>
               <strong>{p.name}</strong>
               <span>
-                {p.walls.length === 1 ? '1 wall' : `${p.walls.length} walls`}, edited{' '}
+                {p.walls.length === 1 ? '1 wall' : `${p.walls.length} walls`}
+                {p.rooms.length > 0 &&
+                  (p.rooms.length === 1 ? ', 1 room' : `, ${p.rooms.length} rooms`)}
+                , edited{' '}
                 {new Date(p.updatedAt).toLocaleDateString(undefined, {
                   month: 'short',
                   day: 'numeric',

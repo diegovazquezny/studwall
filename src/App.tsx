@@ -1,14 +1,10 @@
 import {
-  BoxSelect,
   FolderOpen,
   Image as ImageIcon,
   ListChecks,
-  Maximize,
   Plus,
   Redo2,
   Undo2,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Canvas } from './components/Canvas';
@@ -16,10 +12,15 @@ import { CutListDialog } from './components/CutListDialog';
 import { Inspector } from './components/Inspector';
 import { Modal } from './components/Modal';
 import { NewWallForm } from './components/NewWallForm';
+import { NewRoomForm } from './components/NewRoomForm';
+import { PartIcon } from './components/PartIcon';
 import { PartsPanel } from './components/PartsPanel';
 import { ProjectsDialog } from './components/ProjectsDialog';
+import { RoomEditor } from './components/RoomEditor';
+import type { RoomSettings } from './components/RoomPanel';
+import { ViewTools } from './components/ViewTools';
 import { WallPanel, type Settings } from './components/WallPanel';
-import { download, fileName, projectBlob, wallImage } from './lib/export';
+import { download, fileName, projectBlob, roomImage, wallImage } from './lib/export';
 import {
   applyEdit,
   frameOpening,
@@ -29,7 +30,7 @@ import {
 } from './lib/framing';
 import { bounds, keepInside } from './lib/geometry';
 import { edit, redo, startHistory, undo, type History } from './lib/history';
-import { PARTS, uid } from './lib/parts';
+import { PART_GROUPS, PARTS, uid } from './lib/parts';
 import {
   addPart,
   createProject,
@@ -40,17 +41,20 @@ import {
   placePart,
   readProject,
 } from './lib/project';
+import { createRoom } from './lib/room';
 import {
   deleteProject,
   listProjects,
   loadCurrentProject,
+  loadOpenSheet,
+  saveOpenSheet,
   saveProject,
 } from './lib/storage';
-import type { Item, Kind, Point, Project, Wall } from './lib/types';
+import type { Item, Kind, Point, Project, Room, Wall } from './lib/types';
 import { formatLength } from './lib/units';
-import { fitView, RULER, toWall, zoomAt, type View } from './lib/view';
+import { fitView, toWall, type View } from './lib/view';
 
-type DialogName = 'projects' | 'cutlist' | 'new-wall';
+type DialogName = 'projects' | 'cutlist' | 'new-wall' | 'new-room';
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && target.matches('input, select, textarea');
@@ -60,7 +64,8 @@ export function App() {
     startHistory(loadCurrentProject() ?? createStarterProject()),
   );
   const project = history.present;
-  const [wallId, setWallId] = useState<string | null>(null);
+  /** The wall or room on screen. Anything unknown means the first wall. */
+  const [openId, setOpenId] = useState(loadOpenSheet);
   const [picked, setPicked] = useState<string[]>([]);
   const [selectMany, setSelectMany] = useState(false);
   const [settings, setSettings] = useState<Settings>({
@@ -68,6 +73,13 @@ export function App() {
     dimensions: true,
     grid: 1 / 16,
     snapToParts: true,
+  });
+  const [roomSettings, setRoomSettings] = useState<RoomSettings>({
+    names: true,
+    floorGrid: true,
+    dimensions: true,
+    grid: 1,
+    snapToItems: true,
   });
   const [size, setSize] = useState({ width: 800, height: 600 });
   /** Null means "keep the whole wall in view", even as the window changes size. */
@@ -79,7 +91,8 @@ export function App() {
   const [saveFailed, setSaveFailed] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
 
-  const wall = project.walls.find((w) => w.id === wallId) ?? (project.walls[0] as Wall);
+  const room = project.rooms.find((r) => r.id === openId);
+  const wall = project.walls.find((w) => w.id === openId) ?? (project.walls[0] as Wall);
   const view = ownView ?? fitView(wall, size);
   const visible = (item: Item) => !settings.hidden.includes(PARTS[item.kind].layer);
   const selected = wall.items.filter((i) => picked.includes(i.id) && visible(i));
@@ -121,14 +134,22 @@ export function App() {
     }));
   }
 
+  function changeRoom(id: string, change: (r: Room) => Room, merge = false) {
+    editProject(
+      (p) => ({ ...p, rooms: p.rooms.map((r) => (r.id === id ? change(r) : r)) }),
+      merge,
+    );
+  }
+
   function openProject(next: Project) {
     setHistory(startHistory(next));
-    showWall(next.walls[0]?.id ?? null);
+    openSheet(next.walls[0]?.id ?? null);
     setDialog(null);
   }
 
-  function showWall(id: string | null) {
-    setWallId(id);
+  function openSheet(id: string | null) {
+    setOpenId(id);
+    saveOpenSheet(id);
     setPicked([]);
     setOwnView(null);
   }
@@ -228,8 +249,11 @@ export function App() {
 
   async function saveImage() {
     try {
-      const blob = await wallImage(wall, wall.items.filter(visible), settings.dimensions);
-      download(blob, `${fileName(`${project.name} ${wall.name}`)}.png`);
+      const blob = room
+        ? await roomImage(room, roomSettings)
+        : await wallImage(wall, wall.items.filter(visible), settings.dimensions);
+      const { name } = room ?? wall;
+      download(blob, `${fileName(`${project.name} ${name}`)}.png`);
     } catch {
       setMessage("The picture couldn't be made. Try again, or take a screenshot.");
     }
@@ -268,8 +292,10 @@ export function App() {
 
   /* ---------- Keyboard ---------- */
 
+  const ignoreKey = (e: KeyboardEvent) => isTyping(e.target) || dialog !== null;
+
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (isTyping(e.target) || dialog) return;
+    if (ignoreKey(e)) return;
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     const act = (fn: () => void) => {
@@ -278,6 +304,8 @@ export function App() {
     };
     if (mod && key === 'z') act(() => setHistory(e.shiftKey ? redo : undo));
     else if (mod && key === 'y') act(() => setHistory(redo));
+    // The room editor handles the rest itself.
+    else if (room) return;
     else if (mod && key === 'd') act(duplicate);
     else if (mod && key === 'a')
       act(() => setPicked(wall.items.filter(visible).map((i) => i.id)));
@@ -301,11 +329,6 @@ export function App() {
     return () => window.removeEventListener('keydown', listener);
   }, []);
 
-  const zoom = (factor: number) =>
-    setOwnView(
-      zoomAt(view, { x: (size.width + RULER) / 2, y: (size.height + RULER) / 2 }, factor),
-    );
-
   const wallPanel = (
     <WallPanel
       wall={wall}
@@ -326,15 +349,35 @@ export function App() {
       }}
       onDelete={() => {
         editProject((p) => ({ ...p, walls: p.walls.filter((w) => w.id !== wall.id) }));
-        showWall(null);
+        openSheet(null);
         setMessage(`${wall.name} deleted. Undo brings it back.`);
       }}
       onSelectOutside={setPicked}
     />
   );
 
+  const hasSelection = room
+    ? room.items.some((i) => picked.includes(i.id))
+    : selected.length > 0;
+
+  const toasts = (
+    <>
+      {saveFailed && (
+        <p className="toast error" role="alert">
+          This browser won&apos;t save your work. Open Projects and save a backup file
+          before you leave.
+        </p>
+      )}
+      {message && !saveFailed && (
+        <p className="toast" role="status">
+          {message}
+        </p>
+      )}
+    </>
+  );
+
   return (
-    <div className="app" data-tab={tab} data-selected={selected.length > 0 || undefined}>
+    <div className="app" data-tab={tab} data-selected={hasSelection || undefined}>
       <header className="topbar">
         <button
           type="button"
@@ -363,14 +406,16 @@ export function App() {
           >
             <Redo2 size={20} />
           </button>
-          <button
-            type="button"
-            className="button collapse"
-            aria-label="Cut list"
-            onClick={() => setDialog('cutlist')}
-          >
-            <ListChecks size={18} /> <span>Cut list</span>
-          </button>
+          {!room && (
+            <button
+              type="button"
+              className="button collapse"
+              aria-label="Cut list"
+              onClick={() => setDialog('cutlist')}
+            >
+              <ListChecks size={18} /> <span>Cut list</span>
+            </button>
+          )}
           <button
             type="button"
             className="button collapse"
@@ -382,13 +427,13 @@ export function App() {
         </div>
       </header>
 
-      <nav className="walls" aria-label="Walls">
+      <nav className="walls" aria-label="Walls and rooms">
         {project.walls.map((w) => (
           <button
             key={w.id}
             type="button"
-            aria-current={w.id === wall.id || undefined}
-            onClick={() => showWall(w.id)}
+            aria-current={(!room && w.id === wall.id) || undefined}
+            onClick={() => openSheet(w.id)}
           >
             {w.name}{' '}
             <span>
@@ -396,8 +441,24 @@ export function App() {
             </span>
           </button>
         ))}
+        {project.rooms.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            aria-current={r.id === room?.id || undefined}
+            onClick={() => openSheet(r.id)}
+          >
+            {r.name}{' '}
+            <span>
+              {formatLength(r.width)} × {formatLength(r.length)}
+            </span>
+          </button>
+        ))}
         <button type="button" className="add-wall" onClick={() => setDialog('new-wall')}>
           <Plus size={16} /> Add wall
+        </button>
+        <button type="button" className="add-wall" onClick={() => setDialog('new-room')}>
+          <Plus size={16} /> Add room
         </button>
       </nav>
 
@@ -407,112 +468,123 @@ export function App() {
           aria-pressed={tab === 'parts'}
           onClick={() => setTab('parts')}
         >
-          Parts
+          {room ? 'Furniture' : 'Parts'}
         </button>
         <button
           type="button"
           aria-pressed={tab === 'wall'}
           onClick={() => setTab('wall')}
         >
-          Wall
+          {room ? 'Room' : 'Wall'}
         </button>
       </div>
 
-      <aside className="side-parts" aria-label="Parts">
-        <PartsPanel onTap={tapPart} onDrag={dragPart} onDrop={dropPart} />
-      </aside>
-
-      <main className="stage" ref={stage}>
-        <Canvas
-          key={wall.id}
-          wall={wall}
-          visible={visible}
-          selection={selection}
-          onSelect={setPicked}
-          onCommit={editWall}
-          view={view}
-          onView={setOwnView}
+      {room ? (
+        <RoomEditor
+          key={room.id}
+          room={room}
+          onChange={(change, merge) => changeRoom(room.id, change, merge)}
+          onDelete={() => {
+            editProject((p) => ({
+              ...p,
+              rooms: p.rooms.filter((r) => r.id !== room.id),
+            }));
+            openSheet(null);
+            setMessage(`${room.name} deleted. Undo brings it back.`);
+          }}
+          onMessage={setMessage}
+          picked={picked}
+          onPick={setPicked}
+          settings={roomSettings}
+          onSettings={setRoomSettings}
           size={size}
           onSize={setSize}
-          snap={{ ...snap, tolerance: Math.min(snap.tolerance, 1.5, 5 / view.scale) }}
-          dimensions={settings.dimensions}
-          selectMany={selectMany}
-          ghost={ghost}
-        />
-        {wall.items.length === 0 && !ghost && (
-          <div className="empty">
-            <p>This wall is bare. Drag a part onto it, or start with the framing.</p>
-            <button
-              type="button"
-              className="button primary"
-              onClick={() => editWall(frameWall(wall))}
-            >
-              Frame wall
-            </button>
-          </div>
-        )}
-        <div className="view-tools" role="group" aria-label="View">
-          <button
-            type="button"
-            aria-label="Select several"
-            title="Select several"
-            aria-pressed={selectMany}
-            onClick={() => setSelectMany(!selectMany)}
-          >
-            <BoxSelect size={20} />
-          </button>
-          <button type="button" aria-label="Zoom in" onClick={() => zoom(1.4)}>
-            <ZoomIn size={20} />
-          </button>
-          <button type="button" aria-label="Zoom out" onClick={() => zoom(1 / 1.4)}>
-            <ZoomOut size={20} />
-          </button>
-          <button
-            type="button"
-            aria-label="Fit wall in view"
-            title="Fit wall in view"
-            onClick={() => setOwnView(null)}
-          >
-            <Maximize size={20} />
-          </button>
-        </div>
-        {saveFailed && (
-          <p className="toast error" role="alert">
-            This browser won&apos;t save your work. Open Projects and save a backup file
-            before you leave.
-          </p>
-        )}
-        {message && !saveFailed && (
-          <p className="toast" role="status">
-            {message}
-          </p>
-        )}
-      </main>
-
-      <aside className="side-details" aria-label="Details">
-        {selected.length > 0 ? (
-          <Inspector
-            wall={wall}
-            items={selected}
-            step={settings.grid}
-            onChange={patchItem}
-            onFrame={frameOne}
-            onDuplicate={duplicate}
-            onDelete={remove}
-            onClose={() => setPicked([])}
-          />
-        ) : (
-          wallPanel
-        )}
-      </aside>
-
-      {placing && !ghost && (
-        <div
-          className="drag-chip"
-          style={{ transform: `translate(${placing.at.x}px, ${placing.at.y}px)` }}
+          ownView={ownView}
+          onView={setOwnView}
+          ignoreKey={ignoreKey}
         >
-          {PARTS[placing.kind].name}
-        </div>
+          {toasts}
+        </RoomEditor>
+      ) : (
+        <>
+          <aside className="side-parts" aria-label="Parts">
+            <PartsPanel
+              groups={PART_GROUPS}
+              nameOf={(kind) => PARTS[kind].name}
+              icon={(kind) => <PartIcon kind={kind} />}
+              target="wall"
+              onTap={tapPart}
+              onDrag={dragPart}
+              onDrop={dropPart}
+            />
+          </aside>
+
+          <main className="stage" ref={stage}>
+            <Canvas
+              key={wall.id}
+              wall={wall}
+              visible={visible}
+              selection={selection}
+              onSelect={setPicked}
+              onCommit={editWall}
+              view={view}
+              onView={setOwnView}
+              size={size}
+              onSize={setSize}
+              snap={{ ...snap, tolerance: Math.min(snap.tolerance, 1.5, 5 / view.scale) }}
+              dimensions={settings.dimensions}
+              selectMany={selectMany}
+              ghost={ghost}
+            />
+            {wall.items.length === 0 && !ghost && (
+              <div className="empty">
+                <p>This wall is bare. Drag a part onto it, or start with the framing.</p>
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={() => editWall(frameWall(wall))}
+                >
+                  Frame wall
+                </button>
+              </div>
+            )}
+            <ViewTools
+              view={view}
+              size={size}
+              onView={setOwnView}
+              selectMany={selectMany}
+              onSelectMany={setSelectMany}
+              fitLabel="Fit wall in view"
+            />
+            {toasts}
+          </main>
+
+          <aside className="side-details" aria-label="Details">
+            {selected.length > 0 ? (
+              <Inspector
+                wall={wall}
+                items={selected}
+                step={settings.grid}
+                onChange={patchItem}
+                onFrame={frameOne}
+                onDuplicate={duplicate}
+                onDelete={remove}
+                onClose={() => setPicked([])}
+              />
+            ) : (
+              wallPanel
+            )}
+          </aside>
+
+          {placing && !ghost && (
+            <div
+              className="drag-chip"
+              style={{ transform: `translate(${placing.at.x}px, ${placing.at.y}px)` }}
+            >
+              {PARTS[placing.kind].name}
+            </div>
+          )}
+        </>
       )}
 
       {dialog === 'projects' && (
@@ -535,6 +607,20 @@ export function App() {
       {dialog === 'cutlist' && (
         <CutListDialog project={project} wall={wall} onClose={() => setDialog(null)} />
       )}
+      {dialog === 'new-room' && (
+        <Modal title="Add room" onClose={() => setDialog(null)}>
+          <NewRoomForm
+            defaultName={`Room ${project.rooms.length + 1}`}
+            onCreate={(name, width, length) => {
+              const next = createRoom(name, width, length);
+              editProject((p) => ({ ...p, rooms: [...p.rooms, next] }));
+              openSheet(next.id);
+              setTab('parts');
+              setDialog(null);
+            }}
+          />
+        </Modal>
+      )}
       {dialog === 'new-wall' && (
         <Modal title="Add wall" onClose={() => setDialog(null)}>
           <NewWallForm
@@ -544,7 +630,7 @@ export function App() {
             onCreate={(name, options) => {
               const next = createWall({ ...options, name });
               editProject((p) => ({ ...p, walls: [...p.walls, next] }));
-              showWall(next.id);
+              openSheet(next.id);
               setDialog(null);
             }}
           />

@@ -68,6 +68,26 @@ export function deleteProject(id: string): void {
   }
 }
 
+const OPEN = 'studwall:open';
+
+/** Remembers which wall or room was on screen, so a reload comes back to it. */
+export function saveOpenSheet(id: string | null): void {
+  try {
+    if (id === null) store()?.removeItem(OPEN);
+    else store()?.setItem(OPEN, id);
+  } catch {
+    // Only a convenience: the first wall opens instead.
+  }
+}
+
+export function loadOpenSheet(): string | null {
+  try {
+    return store()?.getItem(OPEN) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 const UNITS = 'studwall:units';
 /** Keeps choices working for the visit when the browser won't store them. */
 const chosen: Record<string, Unit> = {};

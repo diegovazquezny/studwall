@@ -2,7 +2,11 @@
 
 Draw walls to scale in feet and inches. Drag studs, plates, windows, doors, drywall, shelves and more onto a wall, and the framing around openings is worked out for you.
 
+Lay out rooms from above too: set the room's size, then place doors, windows and furniture to see what fits.
+
 ## Use it
+
+### Walls
 
 - **Add a part:** drag it onto the wall, or tap it to drop it in the middle of the view.
 - **Move or resize:** drag the part or its handles. On a touch screen, tap a part first, then drag it. Dragging anywhere else pans.
@@ -12,12 +16,25 @@ Draw walls to scale in feet and inches. Drag studs, plates, windows, doors, dryw
 - **Windows and doors:** adding one to a framed wall adds king studs, jack studs, a header, a sill and cripples. Move it and the framing follows.
 - **Cut list and Save image** are in the top bar.
 
+### Rooms
+
+**Add room** is next to the wall tabs. Every project can have several walls and rooms; they're separate drawings.
+
+- **Size the room:** type its width and length, or drag the handles on the right and bottom walls. Doors and windows stay in their walls.
+- **Add furniture:** drag it in, or tap it. Doors, windows and garage doors snap into the nearest wall. Couches, beds and the like turn their back to a wall you drop them beside.
+- **Resize and turn:** drag the side handles, or the round handle in front to turn in 15° steps (hold Alt for 1°). Exact sizes, angles and common sizes are in the panel on the right.
+- **Anything not listed:** use a shape. A circle labelled "Christmas tree" and colored green works fine.
+- **Check the gaps:** selecting something shows the space from it to the nearest furniture or wall on each side. For something at an angle, that's measured from its outermost corners.
+
+### Keys
+
 | Keys                  | Action                       |
 | --------------------- | ---------------------------- |
 | Arrows / Shift+arrows | Move by one step / by 1 foot |
 | Ctrl/Cmd + Z, Shift+Z | Undo, redo                   |
 | Ctrl/Cmd + D, A       | Duplicate, select all        |
 | Delete, Esc           | Delete, clear selection      |
+| R (rooms)             | Turn 90°                     |
 | `[` and `]`           | Previous / next part         |
 | Alt while dragging    | Ignore nearby parts          |
 | Shift+click or drag   | Select several               |

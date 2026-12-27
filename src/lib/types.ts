@@ -35,6 +35,12 @@ export interface Rect {
   h: number;
 }
 
+/** The size of a wall or a room. */
+export interface Extent {
+  width: number;
+  height: number;
+}
+
 export interface Item extends Rect {
   id: string;
   kind: Kind;
@@ -61,11 +67,92 @@ export interface Wall {
   items: Item[];
 }
 
+export const ROOM_KINDS = [
+  'door',
+  'double-door',
+  'sliding-door',
+  'opening',
+  'window',
+  'garage-door',
+  'couch',
+  'sectional',
+  'loveseat',
+  'armchair',
+  'chair',
+  'office-chair',
+  'stool',
+  'bench',
+  'desk',
+  'dining-table',
+  'round-table',
+  'coffee-table',
+  'side-table',
+  'bed',
+  'nightstand',
+  'dresser',
+  'wardrobe',
+  'bookcase',
+  'wall-shelf',
+  'cabinet',
+  'tv',
+  'tv-stand',
+  'floor-lamp',
+  'table-lamp',
+  'rug',
+  'round-rug',
+  'plant',
+  'fridge',
+  'washer',
+  'workbench',
+  'car',
+  'rectangle',
+  'circle',
+  'oval',
+  'triangle',
+  'l-shape',
+] as const;
+export type RoomKind = (typeof ROOM_KINDS)[number];
+
+/**
+ * Something in a room seen from above, in inches. x and y are its center, measured from
+ * the room's top-left inside corner with y running down the screen.
+ */
+export interface RoomItem {
+  id: string;
+  kind: RoomKind;
+  x: number;
+  y: number;
+  /** Side to side, before turning. */
+  w: number;
+  /** Back to front, before turning. */
+  d: number;
+  /** Degrees clockwise. At 0 the back faces the top wall. */
+  angle: number;
+  label?: string;
+  color?: string;
+  /** Mirrored left to right: door hinges, the long end of a sectional. */
+  flip?: boolean;
+  /** Doors only: swings out of the room instead of into it. */
+  outward?: boolean;
+}
+
+export interface Room {
+  id: string;
+  name: string;
+  /** Inside measurements, wall to wall. */
+  width: number;
+  length: number;
+  /** Bottom to top: later items are drawn over earlier ones. */
+  items: RoomItem[];
+}
+
 export interface Project {
   id: string;
   name: string;
   updatedAt: number;
+  /** Always at least one. */
   walls: Wall[];
+  rooms: Room[];
 }
 
 export interface Point {

@@ -4,6 +4,7 @@ import { LAYER_NAMES } from '../lib/parts';
 import { LIMITS } from '../lib/project';
 import { LAYERS, type Layer, type Wall } from '../lib/types';
 import { formatLength } from '../lib/units';
+import { Check } from './Check';
 import { LengthField } from './LengthField';
 
 export interface Settings {
@@ -191,22 +192,5 @@ export function WallPanel(props: Props) {
         </select>
       </label>
     </section>
-  );
-}
-
-function Check(props: {
-  label: string;
-  checked: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <label className="check">
-      <input
-        type="checkbox"
-        checked={props.checked}
-        onChange={(e) => props.onChange(e.target.checked)}
-      />
-      {props.label}
-    </label>
   );
 }

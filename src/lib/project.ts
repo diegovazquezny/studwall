@@ -1,8 +1,10 @@
 import { bayAt, contains, keepInside, snapMove, type SnapOptions } from './geometry';
 import { frameOpening, frameWall, isFramed, studSpace } from './framing';
 import { isOpening, PARTS, thickness, uid } from './parts';
+import { isObject, number, text } from './read';
+import { readRoom } from './room';
 import { KINDS, STOCKS } from './types';
-import type { Item, Kind, Point, Project, Rect, Stock, Wall } from './types';
+import type { Item, Kind, Point, Project, Rect, Room, Stock, Wall } from './types';
 
 export const LIMITS = {
   width: { min: 12, max: 1200 },
@@ -36,7 +38,7 @@ export function createWall(options: WallOptions): Wall {
 }
 
 export function createProject(name: string, wall: WallOptions): Project {
-  return { id: uid(), name, updatedAt: Date.now(), walls: [createWall(wall)] };
+  return { id: uid(), name, updatedAt: Date.now(), walls: [createWall(wall)], rooms: [] };
 }
 
 /** What a first-time visitor sees: a real wall they can start pulling apart. */
@@ -234,18 +236,6 @@ export function duplicateItems(wall: Wall, ids: string[]): { wall: Wall; ids: st
 
 /* ---------- Reading untrusted data (localStorage and backup files) ---------- */
 
-type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
-const text = (v: unknown, fallback: string) =>
-  typeof v === 'string' && v.trim() ? v.slice(0, 120) : fallback;
-
-function number(v: unknown, min: number, max: number): number | null {
-  return typeof v === 'number' && Number.isFinite(v)
-    ? Math.max(min, Math.min(max, v))
-    : null;
-}
-
 function readItem(v: unknown): Item | null {
   if (!isObject(v) || !KINDS.includes(v.kind as Kind)) return null;
   const x = number(v.x, -2400, 2400);
@@ -294,10 +284,15 @@ export function readProject(v: unknown): Project | null {
   if (!isObject(v) || !Array.isArray(v.walls)) return null;
   const walls = v.walls.map(readWall).filter((w): w is Wall => w !== null);
   if (walls.length === 0) return null;
+  // Projects saved before rooms existed don't have the list at all.
+  const rooms = (Array.isArray(v.rooms) ? v.rooms : [])
+    .map(readRoom)
+    .filter((r): r is Room => r !== null);
   return {
     id: text(v.id, uid()),
     name: text(v.name, 'Untitled project'),
     updatedAt: number(v.updatedAt, 0, Number.MAX_SAFE_INTEGER) ?? Date.now(),
     walls,
+    rooms,
   };
 }

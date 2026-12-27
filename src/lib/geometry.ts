@@ -1,5 +1,5 @@
 import { drawOrder, isVerticalFraming } from './parts';
-import type { Item, Point, Rect, Wall } from './types';
+import type { Extent, Item, Point, Rect, Wall } from './types';
 import { roundTo, toTape } from './units';
 
 export const EPS = 0.02;
@@ -30,8 +30,8 @@ export function bounds(rects: Rect[]): Rect {
   };
 }
 
-/** Moves a rectangle the least distance needed to sit inside the wall. */
-export function keepInside<T extends Rect>(rect: T, wall: Wall): T {
+/** Moves a rectangle the least distance needed to sit inside the wall or room. */
+export function keepInside<T extends Rect>(rect: T, wall: Extent): T {
   return {
     ...rect,
     x: Math.max(0, Math.min(rect.x, wall.width - rect.w)),
@@ -39,7 +39,7 @@ export function keepInside<T extends Rect>(rect: T, wall: Wall): T {
   };
 }
 
-export function isOutside(rect: Rect, wall: Wall): boolean {
+export function isOutside(rect: Rect, wall: Extent): boolean {
   return (
     rect.x < -EPS ||
     rect.y < -EPS ||
@@ -82,7 +82,7 @@ export interface Guide {
   at: number;
 }
 
-interface Targets {
+export interface Targets {
   edges: number[];
   centers: number[];
 }
@@ -105,7 +105,11 @@ function targetsY(others: Item[], wall: Wall): Targets {
   };
 }
 
-function nearest(value: number, targets: number[], tolerance: number): number | null {
+export function nearest(
+  value: number,
+  targets: number[],
+  tolerance: number,
+): number | null {
   let best: number | null = null;
   let distance = tolerance;
   for (const t of targets) {
@@ -118,7 +122,7 @@ function nearest(value: number, targets: number[], tolerance: number): number | 
   return best;
 }
 
-function snapSpan(start: number, size: number, targets: Targets, o: SnapOptions) {
+export function snapSpan(start: number, size: number, targets: Targets, o: SnapOptions) {
   if (o.tolerance > 0) {
     const options = [
       { offset: 0, at: nearest(start, targets.edges, o.tolerance) },

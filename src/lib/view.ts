@@ -1,4 +1,5 @@
-import type { Point, Rect, Wall } from './types';
+import { WALL_THICKNESS } from './furniture';
+import type { Extent, Point, Rect, Wall } from './types';
 
 /** Where the wall's top-left corner sits on screen, and how many pixels an inch takes. */
 export interface View {
@@ -16,7 +17,7 @@ export const RULER = 30;
 export const ZOOM = { min: 0.3, max: 60 };
 
 /** Leaves room for the tapes, the dimensions and the view buttons. */
-export function fitView(wall: Wall, size: Size): View {
+export function fitView(wall: Extent, size: Size): View {
   // On a phone held sideways the buttons stack on the right instead of along the bottom.
   const short = size.height < 360;
   const PADDING = {
@@ -56,4 +57,12 @@ export function zoomAt(view: View, at: Point, factor: number): View {
   const scale = Math.max(ZOOM.min, Math.min(ZOOM.max, view.scale * factor));
   const k = scale / view.scale;
   return { scale, x: at.x - (at.x - view.x) * k, y: at.y - (at.y - view.y) * k };
+}
+
+/** Like `fitView`, for a room: leaves room for the thickness of its walls all round. */
+export function fitRoom(room: Extent, size: Size): View {
+  const t = WALL_THICKNESS;
+  const outer = { width: room.width + t * 2, height: room.height + t * 2 };
+  const view = fitView(outer, size);
+  return { ...view, x: view.x + t * view.scale, y: view.y + t * view.scale };
 }
