@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { applyEdit } from '../lib/framing';
 import {
@@ -18,6 +18,7 @@ import { isVerticalFraming, PARTS } from '../lib/parts';
 import type { Item, Point, Rect, Wall } from '../lib/types';
 import { formatLength } from '../lib/units';
 import { toScreen, toWall, zoomAt, type Size, type View } from '../lib/view';
+import { useViewport } from '../lib/useViewport';
 import { CHALK, Dimension, Drawing, Label } from './Drawing';
 import { PartShape } from './PartShape';
 import { TapeRulers } from './TapeRulers';
@@ -98,46 +99,7 @@ export function Canvas(props: Props) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [marquee, setMarquee] = useState<Rect | null>(null);
 
-  const latest = useRef({ view, onView, onSize });
-  useLayoutEffect(() => {
-    latest.current = { view, onView, onSize };
-  });
-
-  useLayoutEffect(() => {
-    const el = host.current;
-    if (!el) return;
-    const measure = () =>
-      latest.current.onSize({ width: el.clientWidth, height: el.clientHeight });
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  // React attaches wheel listeners as passive, which can't stop the page from zooming.
-  useEffect(() => {
-    const el = host.current;
-    if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const { view: v, onView: change } = latest.current;
-      const box = el.getBoundingClientRect();
-      const unit = e.deltaMode === 1 ? 16 : 1;
-      const at = { x: e.clientX - box.left, y: e.clientY - box.top };
-      const next =
-        e.ctrlKey || e.metaKey
-          ? zoomAt(v, at, Math.exp(-e.deltaY * unit * 0.01))
-          : {
-              ...v,
-              x: v.x - (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * unit,
-              y: v.y - (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * unit,
-            };
-      latest.current.view = next;
-      change(next);
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, []);
+  useViewport(host, view, onView, onSize);
 
   const local = (e: ReactPointerEvent): Point => {
     const box = host.current?.getBoundingClientRect();

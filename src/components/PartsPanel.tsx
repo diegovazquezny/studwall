@@ -1,54 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
-import { PART_GROUPS, PARTS } from '../lib/parts';
-import type { Item, Kind, Point } from '../lib/types';
-import { PartShape } from './PartShape';
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import type { Point } from '../lib/types';
 
-/** Proportions for the little pictures; chosen to read well, not to be to scale. */
-const ICONS: Partial<Record<Kind, [number, number]>> = {
-  stud: [5, 34],
-  king: [5, 34],
-  jack: [5, 27],
-  cripple: [5, 15],
-  blocking: [26, 5],
-  beam: [34, 9],
-  header: [34, 12],
-  sill: [26, 5],
-  'top-plate': [38, 5],
-  'bottom-plate': [38, 5],
-  window: [26, 32],
-  door: [18, 36],
-  drywall: [38, 22],
-  plywood: [38, 22],
-  shelf: [38, 4],
-  bracket: [4, 22],
-  cabinet: [30, 28],
-  outlet: [15, 24],
-  box: [26, 26],
-};
-
-function PartIcon({ kind }: { kind: Kind }) {
-  const [w, h] = ICONS[kind] ?? [24, 24];
-  const item: Item = { id: kind, kind, x: 20 - w / 2, y: 20 - h / 2, w, h };
-  return (
-    <svg width={40} height={40} viewBox="0 0 40 40" aria-hidden="true">
-      <PartShape item={item} wallHeight={40} />
-    </svg>
-  );
-}
-
-interface Props {
-  onTap: (kind: Kind) => void;
+interface Props<K extends string> {
+  groups: { name: string; kinds: K[] }[];
+  nameOf: (kind: K) => string;
+  icon: (kind: K) => ReactNode;
+  /** Where parts go: "wall" or "room". */
+  target: string;
+  onTap: (kind: K) => void;
   /** Called as a part is dragged out. `at` is in page coordinates, null when over. */
-  onDrag: (kind: Kind, at: Point | null) => void;
-  onDrop: (kind: Kind, at: Point) => void;
+  onDrag: (kind: K, at: Point | null) => void;
+  onDrop: (kind: K, at: Point) => void;
 }
 
 const THRESHOLD = 6;
 /** Holds the part above the fingertip so you can see where it will land. */
 const FINGER_LIFT = 44;
 
-export function PartsPanel({ onTap, onDrag, onDrop }: Props) {
+/** The list on the left: drag something out of it, or tap to add it. */
+export function PartsPanel<K extends string>(props: Props<K>) {
+  const { groups, nameOf, icon, target, onTap, onDrag, onDrop } = props;
   const [group, setGroup] = useState(0);
   const handlers = useRef({ onDrag, onDrop });
   const stop = useRef<(() => void) | null>(null);
@@ -58,7 +30,7 @@ export function PartsPanel({ onTap, onDrag, onDrop }: Props) {
   });
   useEffect(() => () => stop.current?.(), []);
 
-  function start(e: ReactPointerEvent, kind: Kind) {
+  function start(e: ReactPointerEvent, kind: K) {
     if (e.button !== 0) return;
     stop.current?.();
     dragged.current = false;
@@ -104,7 +76,7 @@ export function PartsPanel({ onTap, onDrag, onDrop }: Props) {
   return (
     <div className="parts">
       <div className="part-filter" role="group" aria-label="Kind of part">
-        {PART_GROUPS.map((g, i) => (
+        {groups.map((g, i) => (
           <button
             key={g.name}
             type="button"
@@ -116,7 +88,7 @@ export function PartsPanel({ onTap, onDrag, onDrop }: Props) {
         ))}
       </div>
       <div className="part-groups">
-        {PART_GROUPS.map((g, i) => (
+        {groups.map((g, i) => (
           <section key={g.name} data-active={i === group || undefined}>
             <h3>{g.name}</h3>
             <ul>
@@ -125,7 +97,7 @@ export function PartsPanel({ onTap, onDrag, onDrop }: Props) {
                   <button
                     type="button"
                     className="part"
-                    title="Drag onto the wall, or tap to add"
+                    title={`Drag onto the ${target}, or tap to add`}
                     onPointerDown={(e) => start(e, kind)}
                     onClick={(e) => {
                       // Swallow the click that ends a drag, but never a key press.
@@ -133,8 +105,8 @@ export function PartsPanel({ onTap, onDrag, onDrop }: Props) {
                       else onTap(kind);
                     }}
                   >
-                    <PartIcon kind={kind} />
-                    <span>{PARTS[kind].name}</span>
+                    {icon(kind)}
+                    <span>{nameOf(kind)}</span>
                   </button>
                 </li>
               ))}

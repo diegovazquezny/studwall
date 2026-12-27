@@ -1,7 +1,10 @@
+import type { ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { Drawing } from '../components/Drawing';
-import type { Item, Project, Wall } from './types';
+import { RoomDrawing, type RoomDrawingOptions } from '../components/RoomDrawing';
+import { WALL_THICKNESS } from './furniture';
+import type { Item, Project, Room, Wall } from './types';
 
 export function download(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
@@ -22,28 +25,51 @@ export function projectBlob(project: Project): Blob {
 }
 
 /** Redraws the wall at print size, so the picture doesn't depend on the current zoom. */
-export async function wallImage(
-  wall: Wall,
-  items: Item[],
-  dimensions: boolean,
-): Promise<Blob> {
+export function wallImage(wall: Wall, items: Item[], dimensions: boolean): Promise<Blob> {
   const scale = Math.max(2, Math.min(12, 1600 / wall.width, 1600 / wall.height));
   const margin = { x: 40, top: 24, bottom: 48 };
-  const width = Math.ceil(wall.width * scale + margin.x * 2);
-  const height = Math.ceil(wall.height * scale + margin.top + margin.bottom);
+  return drawImage(
+    Math.ceil(wall.width * scale + margin.x * 2),
+    Math.ceil(wall.height * scale + margin.top + margin.bottom),
+    <Drawing
+      wall={wall}
+      items={items}
+      dimensions={dimensions}
+      view={{ scale, x: margin.x, y: margin.top }}
+    />,
+  );
+}
 
+/** The same for a room, with space for its walls and any doors that swing outward. */
+export function roomImage(room: Room, options: RoomDrawingOptions): Promise<Blob> {
+  const around = Math.max(
+    WALL_THICKNESS,
+    ...room.items.filter((i) => i.outward).map((i) => i.w + WALL_THICKNESS),
+  );
+  const scale = Math.max(
+    1.5,
+    Math.min(12, 1600 / (room.width + around * 2), 1600 / (room.length + around * 2)),
+  );
+  const margin = around * scale + 44;
+  return drawImage(
+    Math.ceil(room.width * scale + margin * 2),
+    Math.ceil(room.length * scale + margin * 2),
+    <RoomDrawing room={room} {...options} view={{ scale, x: margin, y: margin }} />,
+  );
+}
+
+async function drawImage(
+  width: number,
+  height: number,
+  drawing: ReactNode,
+): Promise<Blob> {
   const host = document.createElement('div');
   const root = createRoot(host);
   flushSync(() => {
     root.render(
       <svg xmlns="http://www.w3.org/2000/svg" width={width} height={height}>
         <rect width={width} height={height} fill="#ffffff" />
-        <Drawing
-          wall={wall}
-          items={items}
-          dimensions={dimensions}
-          view={{ scale, x: margin.x, y: margin.top }}
-        />
+        {drawing}
       </svg>,
     );
   });

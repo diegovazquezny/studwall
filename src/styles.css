@@ -245,6 +245,16 @@ h3 {
   cursor: ns-resize;
 }
 
+.handle-turn {
+  cursor: grab;
+  stroke: var(--chalk);
+  stroke-width: 2;
+}
+
+.handle-turn .knob {
+  fill: var(--paper);
+}
+
 .marquee {
   fill: var(--chalk);
   fill-opacity: 0.12;
@@ -447,6 +457,30 @@ h3 {
   color: var(--chalk);
   font-weight: 500;
   text-decoration: underline;
+}
+
+.button[aria-pressed='true'] {
+  border-color: var(--chalk);
+  background: var(--chalk-tint);
+  color: var(--chalk);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.swatches button {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--ink-soft);
+  border-radius: 6px;
+}
+
+.swatches [aria-pressed='true'] {
+  outline: 2px solid var(--chalk);
+  outline-offset: 2px;
 }
 
 .row {
@@ -847,6 +881,14 @@ td {
     gap: 4px;
     padding: 4px 8px;
     background: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .part-filter button {
+    flex-shrink: 0;
+    flex-basis: auto;
+    white-space: nowrap;
   }
 
   .part-filter [aria-pressed='true'] {
